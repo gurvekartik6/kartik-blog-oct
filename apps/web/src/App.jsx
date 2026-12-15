@@ -21,7 +21,9 @@ import {
   X
 } from 'lucide-react'
 import { useTheme } from './theme/ThemeProvider.jsx'
-import { apiRequest, streamAssistant } from './lib/api.js'
+import { apiRequest } from './lib/api.js'
+import ArticleAssistant from './components/ArticleAssistant.jsx'
+import {responsiveImage} from './lib/images.js'
 import ArticleTools from './components/ArticleTools.jsx'
 import PublicAnalytics from './components/PublicAnalytics.jsx'
 const Admin = lazy(() => import('./Admin.jsx'))
@@ -309,7 +311,7 @@ function PostCard ({ post, index = 0 }) {
           to={`/blog/${post.slug}`}
           aria-label={`Read ${post.title}`}
         >
-          <img src={post.coverImage} alt={post.coverAlt || ''} loading='lazy' />
+          <img {...responsiveImage(post.coverImage)} alt={post.coverAlt || ''} loading='lazy' decoding='async' />
         </Link>
       )}
     </article>
@@ -593,10 +595,6 @@ function Article ({ posts }) {
   const [likes, setLikes] = useState(0)
   const [comments, setComments] = useState([])
   const [related, setRelated] = useState([])
-  const [assistantPrompt, setAssistantPrompt] = useState('')
-  const [assistantMessages, setAssistantMessages] = useState([])
-  const [assistantPromptsUsed, setAssistantPromptsUsed] = useState(0)
-  const [assistantBusy, setAssistantBusy] = useState(false)
   const [form, setForm] = useState({ name: '', email: '', body: '' })
   const [message, setMessage] = useState('')
   useEffect(() => {
@@ -629,29 +627,6 @@ function Article ({ posts }) {
       setLikes(data.likeCount)
     } catch (e) {
       setMessage(e.message)
-    }
-  }
-  async function askAssistant (event) {
-    event.preventDefault()
-    const prompt = assistantPrompt.trim()
-    if (!prompt || assistantBusy || assistantPromptsUsed >= 5) return
-    setAssistantMessages(current => [...current, { role: 'user', text: prompt }])
-    setAssistantPrompt('')
-    setAssistantBusy(true)
-    try {
-      let output = ''
-      const data = await streamAssistant({prompt, postSlug:slug, history:assistantMessages.filter(item=>!item.error).slice(-8).map(({role,text})=>({role,text:text.slice(0,4000)}))}, delta=>{
-        output += delta
-        setAssistantMessages(current => current.at(-1)?.role === 'assistant' ? [...current.slice(0,-1), {role:'assistant',text:output}] : [...current,{role:'assistant',text:output}])
-      })
-      setAssistantPromptsUsed(data.promptsUsed)
-    } catch (error) {
-      setAssistantMessages(current => [...current, { role: 'assistant', text: error.message, error: true }])
-      if (Number.isInteger(error.promptsUsed)) setAssistantPromptsUsed(error.promptsUsed)
-      if (error.message.includes('all 5 prompts')) setAssistantPromptsUsed(5)
-      else setAssistantPrompt(prompt)
-    } finally {
-      setAssistantBusy(false)
     }
   }
   async function submitComment (e) {
@@ -708,7 +683,7 @@ function Article ({ posts }) {
       {post.coverImage && (
         <img
           className='article-cover'
-          src={post.coverImage}
+          {...responsiveImage(post.coverImage,true)}
           alt={post.coverAlt || ''}
         />
       )}
@@ -729,33 +704,7 @@ function Article ({ posts }) {
           <p>This story is ready for its rich-text content.</p>
         )}
       </article>
-      <section className='assistant-box'>
-        <div className='assistant-heading'>
-          <div className='assistant-avatar'><Bot size={19} /></div>
-          <div>
-            <span className='eyebrow'>MEET KIT'S</span>
-            <h2>Ask anything about the site</h2>
-          </div>
-          <span className='assistant-counter'>{assistantPromptsUsed}/5 prompts</span>
-        </div>
-        <p className='assistant-intro'>Kit searches published writing, pages and links to answer your questions.</p>
-        <div className='assistant-messages' aria-live='polite'>
-          {!assistantMessages.length && (
-            <div className='assistant-welcome'><Sparkles size={16} /> Hi, I’m Kit. Ask me about this story or anything else on the site.</div>
-          )}
-          {assistantMessages.map((message, index) => (
-            <div className={`assistant-message ${message.role}${message.error ? ' error' : ''}`} key={`${message.role}-${index}`}>
-              {message.text}
-            </div>
-          ))}
-          {assistantBusy && <div className='assistant-message assistant typing'><i /><i /><i /></div>}
-        </div>
-        <form onSubmit={askAssistant}>
-          <input required maxLength='4000' value={assistantPrompt} onChange={event => setAssistantPrompt(event.target.value)} placeholder={assistantPromptsUsed >= 5 ? 'This session has reached its limit' : 'Ask Kit a question…'} disabled={assistantBusy || assistantPromptsUsed >= 5} />
-          <button className='button button-dark assistant-send' disabled={assistantBusy || assistantPromptsUsed >= 5 || !assistantPrompt.trim()} aria-label='Send question'><Send size={16} /> <span>Send</span></button>
-        </form>
-        {assistantPromptsUsed >= 5 && <p className='assistant-limit'>You’ve used all 5 prompts for this session. Your limit will reset when this session expires.</p>}
-      </section>
+      <ArticleAssistant slug={slug} />
       {related.length > 0 && <section className='related-posts'><span className='eyebrow'>KEEP READING</span><div className='post-grid'>{related.map((item, index) => <PostCard key={item._id} post={item} index={index} />)}</div></section>}
       <div className='article-engagement'>
         <button

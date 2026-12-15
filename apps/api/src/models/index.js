@@ -9,6 +9,7 @@ const userSchema = new Schema({
   role: { type: String, enum: ['admin'], default: 'admin' },
   active: { type: Boolean, default: true },
   lastLoginAt: Date,
+  sessionVersion:{type:Number,default:0,select:false},
   lastTotpStep: {type:Number,select:false}
 }, options);
 
@@ -27,9 +28,13 @@ const postSchema = new Schema({
   readTime: { type: Number, default: 5 },
   seo: { title: String, description: String, canonicalUrl: String, ogImage: String },
   likeCount: { type: Number, default: 0, min: 0 },
-  createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
+  createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  embeddingVersion:String,embeddingAttempts:{type:Number,default:0},embeddingNextAttempt:Date,embeddingLeaseUntil:Date
 }, options);
 postSchema.index({ status: 1, publishedAt: -1 });
+postSchema.index({status:1,category:1,publishedAt:-1});
+postSchema.index({status:1,scheduledAt:1});
+postSchema.index({status:1,embeddingNextAttempt:1});
 postSchema.index({ title: 'text', excerpt: 'text', content: 'text' });
 
 const commentSchema = new Schema({
@@ -147,7 +152,7 @@ const postRevisionSchema = new Schema({
 }, options);
 export const PostRevision = models.PostRevision || model('PostRevision', postRevisionSchema);
 
-const dailyMetricSchema = new Schema({day:{type:String,required:true},path:{type:String,required:true},metric:{type:String,enum:['pageview','lcp','cls','ttfb'],required:true},count:{type:Number,default:0},sum:{type:Number,default:0},expiresAt:{type:Date,required:true}}, {versionKey:false});
+const dailyMetricSchema = new Schema({day:{type:String,required:true},path:{type:String,required:true},metric:{type:String,enum:['pageview','lcp','cls','ttfb','inp','read'],required:true},count:{type:Number,default:0},sum:{type:Number,default:0},expiresAt:{type:Date,required:true}}, {versionKey:false});
 dailyMetricSchema.index({day:1,path:1,metric:1},{unique:true});
 dailyMetricSchema.index({expiresAt:1},{expireAfterSeconds:0});
 export const DailyMetric = models.DailyMetric || model('DailyMetric',dailyMetricSchema);
@@ -155,3 +160,14 @@ export const DailyMetric = models.DailyMetric || model('DailyMetric',dailyMetric
 const postEmbeddingSchema=new Schema({post:{type:Schema.Types.ObjectId,required:true,index:true},version:{type:String,required:true},model:{type:String,required:true},index:{type:Number,required:true},text:{type:String,required:true,maxlength:4000},vector:{type:[Number],required:true}}, {timestamps:true,versionKey:false});
 postEmbeddingSchema.index({post:1,version:1,model:1,index:1},{unique:true});
 export const PostEmbedding=models.PostEmbedding||model('PostEmbedding',postEmbeddingSchema);
+
+const expiring=(name,fields,days=90)=>{
+  const schema=new Schema({...fields,expiresAt:{type:Date,default:()=>new Date(Date.now()+days*86400000),required:true}},{timestamps:true,versionKey:false});
+  schema.index({expiresAt:1},{expireAfterSeconds:0});schema.index({createdAt:-1});return models[name]||model(name,schema);
+};
+export const AiUsage=expiring('AiUsage',{model:String,inputTokens:Number,outputTokens:Number,elapsedMs:Number,status:String});
+export const MetricSample=expiring('MetricSample',{day:String,path:String,metric:String,value:Number});
+const referralSchema=new Schema({day:String,source:String,count:{type:Number,default:0},expiresAt:Date},{versionKey:false});
+referralSchema.index({day:1,source:1},{unique:true});referralSchema.index({expiresAt:1},{expireAfterSeconds:0});
+export const ReferralMetric=models.ReferralMetric||model('ReferralMetric',referralSchema);
+export const AppError=expiring('AppError',{method:String,route:String,status:Number,kind:String},30);

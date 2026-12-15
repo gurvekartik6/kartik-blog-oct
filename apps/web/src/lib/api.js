@@ -36,8 +36,8 @@ export async function apiRequest(path, options = {}) {
   }
 }
 
-export async function streamAssistant(payload,onDelta) {
-  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),55000);
+export async function streamAssistant(payload,onDelta,signal) {
+  const controller=new AbortController();const stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();const timeout=setTimeout(stop,55000);
   try{
     const response=await fetch(API_BASE+'/api/assistant',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(payload),signal:controller.signal});
     if(!response.ok||!response.headers.get('content-type')?.includes('application/x-ndjson')){
@@ -49,5 +49,5 @@ export async function streamAssistant(payload,onDelta) {
     const accept=line=>{if(!line.trim())return;const event=JSON.parse(line);if(event.type==='delta')onDelta(event.text);else if(event.type==='done')result=event;else if(event.type==='error'){const error=new Error(event.message);error.promptsUsed=event.promptsUsed;throw error;}};
     try {for(;;){const {value,done}=await reader.read();buffer+=decoder.decode(value||new Uint8Array(),{stream:!done});const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines)accept(line);if(done)break;}if(buffer.trim())accept(buffer);}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
     if(!result)throw new Error('AI response was interrupted. Please try again.');return result;
-  }catch(error){if(controller.signal.aborted)throw new Error('AI request timed out. Please try again.');throw error;}finally{clearTimeout(timeout);}
+  }catch(error){if(signal?.aborted)throw new DOMException('Generation stopped','AbortError');if(controller.signal.aborted)throw new Error('AI request timed out. Please try again.');throw error;}finally{clearTimeout(timeout);signal?.removeEventListener('abort',stop);}
 }

@@ -8,11 +8,12 @@ import {
 import { apiRequest } from './lib/api.js';
 import { useTheme } from './theme/ThemeProvider.jsx';
 import RichTextEditor from './components/RichTextEditor.jsx';
+import OperationsPanel from './components/OperationsPanel.jsx';
 
 const navItems = [
   ['overview','Overview',LayoutDashboard],['posts','Posts',FileText],['comments','Comments',MessageSquare],
   ['subscribers','Subscribers',Users],['pages','Pages & sections',Settings],['media','Media library',ImageIcon],
-  ['newsletter','Newsletter',Mail],['messages','Contact messages',Mail],['settings','Site settings',Activity]
+  ['newsletter','Newsletter',Mail],['messages','Contact messages',Mail],['settings','Site settings',Activity],['operations','Security & operations',ShieldCheck]
 ];
 
 function Notice({ notice, clear }) {
@@ -59,7 +60,9 @@ function Empty({ title, detail }) {
 function Overview({ data, go }) {
   const [analytics,setAnalytics]=useState(null);
   const [analyticsError,setAnalyticsError]=useState('');
-  useEffect(()=>{apiRequest('/api/admin/analytics').then(setAnalytics).catch(error=>setAnalyticsError(error.message))},[]);
+  const [days,setDays]=useState(30);
+  useEffect(()=>{let live=true;setAnalytics(null);setAnalyticsError('');apiRequest('/api/admin/analytics?days='+days).then(data=>{if(live)setAnalytics(data)}).catch(error=>{if(live)setAnalyticsError(error.message)});return()=>{live=false}},[days]);
+  function exportAnalytics(){if(!analytics)return;const rows=[['day','metric','count','sum'],...analytics.rows.map(r=>[r._id.day,r._id.metric,r.count,r.sum])];const url=URL.createObjectURL(new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'}));const a=document.createElement('a');a.href=url;a.download='blog-analytics.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   const totals=(analytics?.rows||[]).reduce((acc,row)=>{const key=row._id.metric;const previous=acc[key]||{count:0,sum:0};acc[key]={count:previous.count+row.count,sum:previous.sum+row.sum};return acc;},{});
   const avg=key=>totals[key]?.count?(totals[key].sum/totals[key].count).toFixed(key==='cls'?3:0):'—';
   const stats = data?.stats || {};
@@ -73,7 +76,7 @@ function Overview({ data, go }) {
       <Stat label="Total appreciations" value={stats.likes} icon={Activity}/>
       <Stat label="New messages" value={stats.messages} icon={Mail} tone="gold"/>
     </div>
-    <section className="admin-panel"><h2>Reader analytics · 30 days</h2><p>Anonymous aggregated page views and performance samples. No visitor identities are stored. Counts may include bots.</p>{analyticsError?<p role="alert">{analyticsError}</p>:!analytics?<p role="status">Loading analytics…</p>:<><div className="admin-stats-grid"><Stat label="Page views" value={totals.pageview?.count||0} icon={Activity}/><Stat label="Mean LCP (ms)" value={avg('lcp')} icon={Activity}/><Stat label="Mean CLS" value={avg('cls')} icon={Activity}/><Stat label="Mean TTFB (ms)" value={avg('ttfb')} icon={Activity}/></div><h3>Popular pages</h3>{analytics.top.length?<ul>{analytics.top.map(row=><li key={row._id}><Link to={row._id}>{row._id}</Link> — {row.count} views</li>)}</ul>:<p>No page views recorded yet.</p>}</>}</section>
+    <section className="admin-panel"><h2>Reader analytics · {days} days</h2><label>Date range <select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label> <button disabled={!analytics} onClick={exportAnalytics}>Export CSV</button><p>Anonymous aggregated page views and performance samples. No visitor identities are stored. Counts may include bots.</p>{analyticsError?<p role="alert">{analyticsError}</p>:!analytics?<p role="status">Loading analytics…</p>:<><div className="admin-stats-grid"><Stat label="Page views" value={totals.pageview?.count||0} icon={Activity}/><Stat label="Mean LCP (ms)" value={avg('lcp')} icon={Activity}/><Stat label="Mean CLS" value={avg('cls')} icon={Activity}/><Stat label="Mean TTFB (ms)" value={avg('ttfb')} icon={Activity}/></div><h3>Core Web Vitals — sampled p75</h3><ul>{(analytics.samples||[]).map(r=><li key={r._id}>{r._id.toUpperCase()}: {r.p75?.[0]?.toFixed(r._id==='cls'?3:0)??'—'} ({r.count} samples)</li>)}</ul><h3>Traffic sources</h3><ul>{(analytics.referrals||[]).map(r=><li key={r._id}>{r._id}: {r.count}</li>)}</ul><h3>Article engagement</h3><ul>{(analytics.engagement||[]).filter(r=>r._id.metric==='read').map(r=><li key={r._id.path}>{r._id.path}: {r.count} deep scrolls</li>)}</ul><h3>AI usage</h3><ul>{(analytics.ai||[]).map(r=><li key={r._id}>{r._id}: {r.requests} requests, {r.inputTokens} input and {r.outputTokens} output tokens, {Math.round(r.meanMs||0)} ms average</li>)}</ul><h3>Popular pages</h3>{analytics.top.length?<ul>{analytics.top.map(row=><li key={row._id}><Link to={row._id}>{row._id}</Link> — {row.count} views</li>)}</ul>:<p>No page views recorded yet.</p>}</>}</section>
     <div className="admin-panel-grid">
       <section className="admin-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks, one click away.</p></div></div><div className="quick-actions">
         <button onClick={()=>go('posts','new')}><Plus/><span><b>Create a post</b><small>Start a new story</small></span></button>
@@ -151,7 +154,7 @@ function PostEditor({ post, close, notify, refresh }) {
       <div className="form-two"><label>Category<input value={form.category||''} onChange={e=>update('category',e.target.value)} maxLength={80}/></label><label>Reading time (minutes)<input type="number" min="1" max="120" value={form.readTime||5} onChange={e=>update('readTime',e.target.value)}/></label></div>
       <label>Tags (comma-separated)<input value={Array.isArray(form.tags)?form.tags.join(', '):form.tags||''} onChange={e=>update('tags',e.target.value)} placeholder="engineering, learning, internship"/></label>
       <label>SEO title<input value={form.seo?.title||''} onChange={e=>update('seo',{...form.seo,title:e.target.value})} maxLength={180}/></label>
-      <label>SEO description<textarea rows="3" value={form.seo?.description||''} onChange={e=>update('seo',{...form.seo,description:e.target.value})} maxLength={300}/></label>
+      <label>SEO description<textarea rows="3" value={form.seo?.description||''} onChange={e=>update('seo',{...form.seo,description:e.target.value})} maxLength={300}/></label><aside className="admin-panel"><h3>SEO suggestions</h3><ul>{[(form.seo?.title||form.title||'').length>60?'Consider a shorter search title.':null,(form.seo?.description||form.excerpt||'').length<80?'Add a descriptive search summary.':null,!form.coverAlt&&form.coverImage?'Add descriptive cover image alt text.':null,!/<h2[ >]/i.test(form.content||'')?'Use descriptive section headings where appropriate.':null,!/href=["'][^"']*\/blog\//i.test(form.content||'')?'Link to relevant published articles.':null].filter(Boolean).map(t=><li key={t}>{t}</li>)}</ul><p>Suggestions are editorial checks, not search ranking guarantees.</p></aside>
       <label className="editor-checkbox"><input type="checkbox" checked={form.status==='published'} onChange={e=>update('status',e.target.checked?'published':'draft')}/> Published</label>
       <label>Schedule publication<input type="datetime-local" value={form.scheduledAt ? String(form.scheduledAt).slice(0, 16) : ''} onChange={e=>update('scheduledAt', e.target.value || null)} /><small>Leave empty to publish immediately or keep as a draft.</small></label>
     </div>}
@@ -246,6 +249,7 @@ export default function Admin() {
       {section==='newsletter'&&<Newsletter notify={notify}/>}
       {section==='messages'&&<Messages notify={notify}/>}
       {section==='settings'&&<SiteSettingsPanel notify={notify}/>}
+      {section==='operations'&&<OperationsPanel notify={notify} onSignOut={()=>setUser(null)}/>}
     </div>
     {editingPost!==undefined&&<PostEditor post={editingPost} close={()=>setEditingPost(undefined)} notify={notify} refresh={refresh}/>}
   </div>;
