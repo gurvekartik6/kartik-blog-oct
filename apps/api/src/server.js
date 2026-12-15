@@ -3,14 +3,17 @@ import { connectDatabase } from './db.js';
 import { env } from './config/env.js';
 import { newsletterQueue } from './services/queue.js';
 import {startMaintenance} from './services/maintenance.js';
+import {startNewsletterScheduler} from './services/manual-newsletter.js';
 
 await connectDatabase();
 await initializeApp();
 const stopMaintenance=startMaintenance();
+const stopNewsletterScheduler=startNewsletterScheduler();
 const server = app.listen(env.PORT, () => console.log(`API listening on http://localhost:${env.PORT}`));
 
 async function shutdown(signal) {
   stopMaintenance();
+  stopNewsletterScheduler();
   console.log(`${signal} received; shutting down`);
   server.close(async () => {
     await newsletterQueue.close().catch(() => {});

@@ -17,7 +17,7 @@ export async function sendEmail({ to, subject, html, text }) {
       html,
       text
     });
-    return { id: result.messageId };
+    return { id: result.messageId, provider:'smtp' };
   }
   if (!env.RESEND_API_KEY || !env.EMAIL_FROM) {
     console.log(`[email:local] to=${to} subject=${subject}\n${text || '(no text body)'}`);
@@ -38,7 +38,7 @@ export async function sendEmail({ to, subject, html, text }) {
     providerError.code = 'EMAIL_PROVIDER_UNAVAILABLE';
     throw providerError;
   }
-  return data;
+  return {...data,provider:'resend'};
 }
 
 export function escapeHtml(value = '') {

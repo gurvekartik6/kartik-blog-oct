@@ -35,21 +35,64 @@ export function registerManualNewsletter(app,requireAdmin,audit){
  app.post('/api/admin/newsletter/broadcast',requireAdmin,limiter,async(req,res,next)=>{
   try{
    if(!ready())return res.status(503).json({error:'Configure the email provider first.'});
-   const {postId,confirm,expectedRecipients}=req.body||{};
-   if(!validId(postId)||confirm!==true||!Number.isInteger(expectedRecipients))return res.status(400).json({error:'Select an article and confirm the audience.'});
-   const post=await Post.findOne({_id:postId,...published()}).select('title slug excerpt').lean();
-   if(!post)return res.status(404).json({error:'Article is not published.'});
-   if(await NewsletterCampaign.exists({post:post._id}))return res.status(409).json({error:'This article already has a campaign. Check history.'});
+   const {postId,confirm,expectedRecipients,subject,body,scheduledAt,requestId}=req.body||{};
+   const custom=!postId;
+   const scheduled=scheduledAt?new Date(scheduledAt):null;
+   if(scheduled&&(!Number.isFinite(scheduled.getTime())||scheduled.getTime()<Date.now()+30000||scheduled.getTime()>Date.now()+90*86400000))return res.status(400).json({error:'Choose a future time within 90 days.'});
+   if((!custom&&!validId(postId))||confirm!==true||!Number.isInteger(expectedRecipients))return res.status(400).json({error:'Select an article and confirm the audience.'});
+   const post=custom?null:await Post.findOne({_id:postId,...published()}).select('title slug excerpt').lean();
+   if(!custom&&!post)return res.status(404).json({error:'Article is not published.'});
+   if(post&&await NewsletterCampaign.exists({post:post._id}))return res.status(409).json({error:'This article already has a campaign. Check history.'});
+   if(custom&&(typeof subject!=='string'||!subject.trim()||subject.length>180||typeof body!=='string'||!body.trim()||body.length>10000||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(requestId)))return res.status(400).json({error:'Enter a subject and message (up to 10,000 characters).'});
    const subscribers=await Subscriber.find({status:'confirmed'}).select('email').sort({_id:1}).limit(limitAudience+1).lean();
    if(!subscribers.length||subscribers.length>limitAudience||subscribers.length!==expectedRecipients)return res.status(409).json({error:'Audience changed, is empty, or exceeds the limit. Refresh first.'});
-   const c=await NewsletterCampaign.create({post:post._id,mode:'manual',idempotencyKey:'manual-post:'+post._id,status:'queued',subject:post.title,excerpt:post.excerpt||'',articleSlug:post.slug,recipientCount:subscribers.length});
+   const c=await NewsletterCampaign.create({...(post?{post:post._id}:{}),mode:'manual',idempotencyKey:post?'manual-post:'+post._id:'manual-custom:'+requestId,status:'queued',subject:post?post.title:subject.trim(),excerpt:post?post.excerpt||'':body.trim(),articleSlug:post?.slug||'',scheduledAt:scheduled||undefined,recipientCount:subscribers.length});
    try{
     await NewsletterDelivery.insertMany(subscribers.map(s=>({campaign:c._id,subscriber:s._id,email:s.email,status:'queued'})));
     await NewsletterCampaign.updateOne({_id:c._id},{$set:{snapshotReady:true}});
    }catch(e){await NewsletterCampaign.updateOne({_id:c._id},{$set:{status:'failed',completedAt:new Date()}}).catch(()=>{});throw e}
    await audit(req,'newsletter.broadcast.create','NewsletterCampaign',c._id,{recipients:subscribers.length});
-   res.status(201).json({campaignId:String(c._id),pending:subscribers.length});
+   res.status(201).json({campaignId:String(c._id),pending:subscribers.length,scheduledAt:c.scheduledAt});
   }catch(e){if(e.code===11000)return res.status(409).json({error:'A broadcast already exists. Open campaign history.'});next(e)}
+ });
+ app.post('/api/admin/newsletter/test',requireAdmin,limiter,async(req,res,next)=>{
+  try{
+   if(!ready())return res.status(503).json({error:'Email provider not configured.'});
+   const subject=String(req.body?.subject||'Newsletter test').trim().slice(0,180);
+   const text=String(req.body?.body||'Test message from your blog admin workspace.').slice(0,10000);
+   const result=await deadline(sendEmail({to:req.session.user.email,subject:'[TEST] '+subject.replaceAll(String.fromCharCode(10),' ').replaceAll(String.fromCharCode(13),' '),html:'<p>'+escapeHtml(text).split(String.fromCharCode(10)).join('<br>')+'</p><p>Test only. No subscribers contacted.</p>',text}),12000);
+   if(!result?.id||result.local)return res.status(503).json({error:'Provider acceptance unconfirmed.'});
+   await audit(req,'newsletter.test','NewsletterCampaign','');
+   res.json({accepted:true,provider:result.provider||'unknown'});
+  }catch(e){next(e)}
+ });
+ app.get('/api/admin/newsletter/reports/:id',requireAdmin,async(req,res,next)=>{
+  try{
+   if(!validId(req.params.id))return res.status(400).json({error:'Invalid campaign.'});
+   const c=await NewsletterCampaign.findById(req.params.id).lean();
+   if(!c)return res.status(404).json({error:'Campaign not found.'});
+   const rows=await NewsletterDelivery.aggregate([{$match:{campaign:c._id}},{$group:{_id:{status:'$status',event:'$providerEvent',provider:'$provider'},count:{$sum:1}}}]);
+   res.json({rows,canRefresh:Boolean(env.RESEND_API_KEY)});
+  }catch(e){next(e)}
+ });
+ app.post('/api/admin/newsletter/reports/:id/refresh',requireAdmin,limiter,async(req,res,next)=>{
+  try{
+   if(!validId(req.params.id)||!env.RESEND_API_KEY)return res.status(400).json({error:'A Resend API key and valid campaign are required.'});
+   const c=await NewsletterCampaign.findById(req.params.id).select('_id').lean();
+   if(!c)return res.status(404).json({error:'Campaign not found.'});
+   const rows=await NewsletterDelivery.find({campaign:c._id,provider:'resend',status:'sent',providerMessageId:{$exists:true},$or:[{providerCheckedAt:{$exists:false}},{providerCheckedAt:{$lt:new Date(Date.now()-60000)}}]}).sort({providerCheckedAt:1,_id:1}).limit(10).lean();
+   let checked=0;
+   for(const row of rows){
+    const response=await fetch('https://api.resend.com/emails/'+encodeURIComponent(row.providerMessageId),{headers:{Authorization:'Bearer '+env.RESEND_API_KEY},signal:AbortSignal.timeout(4000)});
+    if(!response.ok){if(response.status===429||response.status===403||response.status===401)break;continue;}
+    const data=await response.json();
+    const event=typeof data.last_event==='string'?data.last_event.slice(0,50):'unknown';
+    await NewsletterDelivery.updateOne({_id:row._id},{$set:{providerEvent:event,providerCheckedAt:new Date()}});
+    checked++;
+    await new Promise(resolve=>setTimeout(resolve,600));
+   }
+   res.json({checked,attempted:rows.length});
+  }catch(e){next(e)}
  });
  app.post('/api/admin/newsletter/broadcast/:id/process',requireAdmin,limiter,async(req,res,next)=>{
   try{
@@ -57,9 +100,17 @@ export function registerManualNewsletter(app,requireAdmin,audit){
    if(!ready())return res.status(503).json({error:'Email provider not configured.'});
    const c=await NewsletterCampaign.findOne({_id:req.params.id,mode:'manual',snapshotReady:true}).lean();
    if(!c)return res.status(404).json({error:'Broadcast or complete audience snapshot not available.'});
-   if(!['queued','processing'].includes(c.status))return res.json(await summarize(c._id));
-   if(!await Post.exists({_id:c.post,...published()}))return res.status(409).json({error:'Article no longer published. Sending paused.'});
-   await NewsletterCampaign.updateOne({_id:c._id,status:'queued'},{$set:{status:'processing',startedAt:new Date()}});
+   res.json(await processBatch(c));
+
+  }catch(e){next(e)}
+ });
+}
+
+async function processBatch(c){
+   if(!['queued','processing'].includes(c.status))return summarize(c._id);
+   if(c.scheduledAt&&c.scheduledAt>new Date())return {campaign:c,pending:c.recipientCount,scheduled:true};
+   if(c.post&&!await Post.exists({_id:c.post,...published()})){const error=Error('Article no longer published. Sending paused.');error.status=409;throw error;}
+   if(c.status==='queued'){const claimed=await NewsletterCampaign.updateOne({_id:c._id,status:'queued'},{$set:{status:'processing',startedAt:new Date()}});if(!claimed.modifiedCount)return {campaign:c,pending:c.recipientCount};}
    await NewsletterDelivery.updateMany({campaign:c._id,status:'sending',claimedAt:{$lt:new Date(Date.now()-300000)}},{$set:{status:'uncertain',lastError:'Delivery outcome unconfirmed. Do not automatically resend.'}});
    for(let i=0;i<3;i++){
     const d=await NewsletterDelivery.findOneAndUpdate({campaign:c._id,status:'queued'},{$set:{status:'sending',claimedAt:new Date()},$inc:{attempts:1}},{sort:{_id:1},new:true});
@@ -67,18 +118,31 @@ export function registerManualNewsletter(app,requireAdmin,audit){
     try{
      const s=await Subscriber.findOne({_id:d.subscriber,status:'confirmed'}).select('email +unsubscribeSecret').lean();
      if(!s||s.email!==d.email){await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'suppressed'}});continue;}
-     const article=join(env.CLIENT_URL,'/blog/'+encodeURIComponent(c.articleSlug));
+     const article=join(env.CLIENT_URL,c.articleSlug?'/blog/'+encodeURIComponent(c.articleSlug):'/blog');
      const unsubscribe=join(env.API_URL,'/api/newsletter/unsubscribe?token='+encodeURIComponent(unsubscribeTokenForEmail(s.email,s.unsubscribeSecret||'')));
      const subject=String(c.subject||'New article').split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(13)).join(' ').slice(0,200);
-     const html='<main style="font:16px/1.6 system-ui;max-width:600px;margin:auto;padding:24px"><p style="color:#17634b">KARTIK GURVE · TECHNICAL WRITING</p><h1>'+escapeHtml(subject)+'</h1><p>'+escapeHtml(c.excerpt||'')+'</p><p><a href="'+escapeHtml(article)+'">Read article</a></p><hr><p>You received this because you confirmed your subscription. <a href="'+escapeHtml(unsubscribe)+'">Unsubscribe</a>.</p></main>';
+     const html='<main style="font:16px/1.6 system-ui;max-width:600px;margin:auto;padding:24px"><p style="color:#17634b">KARTIK GURVE · TECHNICAL WRITING</p><h1>'+escapeHtml(subject)+'</h1><p>'+escapeHtml(c.excerpt||'').split(String.fromCharCode(10)).join('<br>')+'</p><p><a href="'+escapeHtml(article)+'">Read article</a></p><hr><p>You received this because you confirmed your subscription. <a href="'+escapeHtml(unsubscribe)+'">Unsubscribe</a>.</p></main>';
      const text=[subject,c.excerpt||'','Read: '+article,'Unsubscribe: '+unsubscribe].join(String.fromCharCode(10,10));
      const result=await deadline(sendEmail({to:s.email,subject,html,text}),12000);
      if(!result?.id||result.local)throw Error('Provider acceptance unconfirmed');
-     await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'sent',sentAt:new Date(),providerMessageId:result.id,lastError:''}});
+     await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'sent',sentAt:new Date(),providerMessageId:result.id,provider:result.provider||'',lastError:''}});
     }catch(e){await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'uncertain',lastError:'Provider acceptance unconfirmed. Do not automatically resend.'}}).catch(()=>{});console.warn('newsletter.delivery_unconfirmed',{campaign:String(c._id),delivery:String(d._id),kind:e.name});}
     await new Promise(resolve=>setTimeout(resolve,650));
    }
-   res.json(await summarize(c._id));
-  }catch(e){next(e)}
- });
+   return summarize(c._id);
+}
+
+// Only explicitly scheduled campaigns run without an open admin page.
+export function startNewsletterScheduler(){
+ let running=false,stopped=false;
+ async function tick(){
+  if(running||stopped||!ready())return;
+  running=true;
+  try{
+   const c=await NewsletterCampaign.findOne({mode:'manual',snapshotReady:true,status:{$in:['queued','processing']},scheduledAt:{$lte:new Date()}}).sort({scheduledAt:1}).lean();
+   if(c)await processBatch(c);
+  }catch(error){console.warn('newsletter.scheduler',{kind:error.name});}finally{running=false;}
+ }
+ const timer=setInterval(()=>void tick(),20000);timer.unref();
+ return ()=>{stopped=true;clearInterval(timer)};
 }

@@ -82,7 +82,8 @@ const settingsSchema = new Schema({
 }, options);
 
 const campaignSchema = new Schema({
-  post: { type: Schema.Types.ObjectId, ref: 'Post', required: true },
+  post: { type: Schema.Types.ObjectId, ref: 'Post' },
+  scheduledAt: Date,
   idempotencyKey: { type: String, required: true, unique: true },
   mode: { type: String, enum: ['legacy','manual'], default: 'legacy' },
   snapshotReady: { type: Boolean, default: false },
@@ -145,6 +146,9 @@ const newsletterDeliverySchema = new Schema({
   email: { type: String, required: true, lowercase: true },
   status: { type: String, enum: ['queued', 'sending', 'sent', 'failed', 'suppressed', 'uncertain'], default: 'queued', index: true },
   providerMessageId: String,
+  provider: String,
+  providerEvent: String,
+  providerCheckedAt: Date,
   attempts: { type: Number, default: 0 },
   claimedAt: Date,
   lastError: { type: String, default: '' },
@@ -180,5 +184,5 @@ referralSchema.index({day:1,source:1},{unique:true});referralSchema.index({expir
 export const ReferralMetric=models.ReferralMetric||model('ReferralMetric',referralSchema);
 export const AppError=expiring('AppError',{method:String,route:String,status:Number,kind:String},30);
 
-const seriesSchema=new Schema({slug:{type:String,required:true,unique:true,match:/^[a-z0-9]+(?:-[a-z0-9]+)*$/},title:{type:String,required:true},description:String,order:Number,plannedArticles:Number,curriculum:[{_id:false,order:Number,title:String}]},options);
+const seriesSchema=new Schema({slug:{type:String,required:true,unique:true,match:/^[a-z0-9]+(?:-[a-z0-9]+)*$/},title:{type:String,required:true},description:String,publicDescription:String,order:Number,plannedArticles:Number,curriculum:[{_id:false,order:Number,title:String}]},options);
 export const Series=models.Series||model('Series',seriesSchema);

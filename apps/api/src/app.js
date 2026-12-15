@@ -28,6 +28,7 @@ import { createOpaqueToken, hashToken, visitorHash, unsubscribeTokenForEmail } f
 import { sendEmail, escapeHtml } from './services/email.js';
 import { newsletterQueue } from './services/queue.js';
 import {registerManualNewsletter} from './services/manual-newsletter.js';
+import {registerAdminWorkspace} from './services/admin-workspace.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -215,16 +216,16 @@ app.get('/rss.xml', async (req, res, next) => {
 const publishedSeriesFilter=()=>({status:'published',publishedAt:{$lte:new Date()}});
 app.get('/api/series',async(req,res,next)=>{
   try{
-    const [items,counts]=await Promise.all([Series.find().sort({order:1}).limit(50).select('slug title description order plannedArticles').lean(),Post.aggregate([{$match:{...publishedSeriesFilter(),seriesSlug:{$type:'string',$ne:''}}},{$group:{_id:'$seriesSlug',count:{$sum:1}}}])]);
+    const [items,counts]=await Promise.all([Series.find().sort({order:1}).limit(50).select('slug title description publicDescription order plannedArticles').lean(),Post.aggregate([{$match:{...publishedSeriesFilter(),seriesSlug:{$type:'string',$ne:''}}},{$group:{_id:'$seriesSlug',count:{$sum:1}}}])]);
     const bySlug=new Map(counts.map(row=>[row._id,row.count]));
     res.json({items:items.map(item=>({...item,publishedArticles:bySlug.get(item.slug)||0}))});
   }catch(error){next(error);}
 });
 app.get('/api/series/:slug',async(req,res,next)=>{
   try{
-    const series=await Series.findOne({slug:req.params.slug}).select('slug title description plannedArticles curriculum').lean();
+    const series=await Series.findOne({slug:req.params.slug}).select('slug title description publicDescription plannedArticles curriculum').lean();
     if(!series)return res.status(404).json({error:'Article series not found.'});
-    const posts=await Post.find({...publishedSeriesFilter(),seriesSlug:series.slug}).sort({seriesOrder:1}).limit(100).select('title slug excerpt difficulty seriesOrder readTime').lean();
+    const posts=await Post.find({...publishedSeriesFilter(),seriesSlug:series.slug}).sort({seriesOrder:1,_id:1}).limit(100).select('title slug excerpt difficulty seriesOrder readTime').lean();
     res.json({series,posts});
   }catch(error){next(error);}
 });
@@ -679,6 +680,7 @@ app.get('/api/admin/contact-messages', requireAdmin, async (req, res, next) => {
   try { res.json({ items: await ContactMessage.find().sort({ createdAt: -1 }).limit(500).lean() }); } catch (e) { next(e); }
 });
 registerManualNewsletter(app,requireAdmin,audit);
+registerAdminWorkspace(app,requireAdmin,writeLimiter,audit);
 app.get('/api/admin/campaigns', requireAdmin, async (req, res, next) => {
   try { res.json({ items: await NewsletterCampaign.find().populate('post', 'title slug').sort({ createdAt: -1 }).limit(200).lean() }); } catch (e) { next(e); }
 });
