@@ -9,6 +9,10 @@
       "destination": "https://kartik-blog-oct.onrender.com/rss.xml"
     },
     {
+      "source": "/blog/:slug",
+      "destination": "/api/render?slug=:slug"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
@@ -40,5 +44,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/render.js": {
+      "includeFiles": "dist/index.html"
+    }
+  }
 }

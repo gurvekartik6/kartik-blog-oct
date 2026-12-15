@@ -8,7 +8,8 @@ const userSchema = new Schema({
   passwordHash: { type: String, required: true, select: false },
   role: { type: String, enum: ['admin'], default: 'admin' },
   active: { type: Boolean, default: true },
-  lastLoginAt: Date
+  lastLoginAt: Date,
+  lastTotpStep: {type:Number,select:false}
 }, options);
 
 const postSchema = new Schema({
@@ -144,3 +145,8 @@ const postRevisionSchema = new Schema({
   createdBy: { type: Schema.Types.ObjectId, ref: 'User' }
 }, options);
 export const PostRevision = models.PostRevision || model('PostRevision', postRevisionSchema);
+
+const dailyMetricSchema = new Schema({day:{type:String,required:true},path:{type:String,required:true},metric:{type:String,enum:['pageview','lcp','cls','ttfb'],required:true},count:{type:Number,default:0},sum:{type:Number,default:0},expiresAt:{type:Date,required:true}}, {versionKey:false});
+dailyMetricSchema.index({day:1,path:1,metric:1},{unique:true});
+dailyMetricSchema.index({expiresAt:1},{expireAfterSeconds:0});
+export const DailyMetric = models.DailyMetric || model('DailyMetric',dailyMetricSchema);

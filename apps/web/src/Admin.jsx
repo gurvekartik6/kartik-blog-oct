@@ -26,11 +26,12 @@ function Notice({ notice, clear }) {
 function Login({ onLogin }) {
   const [email,setEmail] = useState('');
   const [password,setPassword] = useState('');
+  const [otp,setOtp] = useState('');
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
   async function submit(e) {
     e.preventDefault(); setBusy(true); setError('');
-    try { await onLogin(email,password); }
+    try { await onLogin(email,password,otp); }
     catch (err) { setError(err.message); }
     finally { setBusy(false); }
   }
@@ -40,6 +41,7 @@ function Login({ onLogin }) {
     <h1>Welcome <em>back.</em></h1><p>Sign in to manage your writing and website.</p>
     <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
+    <label>Authenticator code (if enabled)<input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>
     {error && <div className="admin-inline-error">{error}</div>}
     <button className="button button-dark" disabled={busy}>{busy ? 'Signing in…' : 'Sign in securely'} <ShieldCheck size={16}/></button>
     <small>Administrator access only. Public registration is disabled.</small>
@@ -55,6 +57,11 @@ function Empty({ title, detail }) {
 }
 
 function Overview({ data, go }) {
+  const [analytics,setAnalytics]=useState(null);
+  const [analyticsError,setAnalyticsError]=useState('');
+  useEffect(()=>{apiRequest('/api/admin/analytics').then(setAnalytics).catch(error=>setAnalyticsError(error.message))},[]);
+  const totals=(analytics?.rows||[]).reduce((acc,row)=>{const key=row._id.metric;const previous=acc[key]||{count:0,sum:0};acc[key]={count:previous.count+row.count,sum:previous.sum+row.sum};return acc;},{});
+  const avg=key=>totals[key]?.count?(totals[key].sum/totals[key].count).toFixed(key==='cls'?3:0):'—';
   const stats = data?.stats || {};
   return <div className="admin-content">
     <div className="admin-page-title"><div><span className="eyebrow">YOUR CONTROL ROOM</span><h1>Good to see you.</h1><p>Here is what is happening across your website.</p></div><button className="button button-dark" onClick={()=>go('posts','new')}><Plus size={16}/> Write a post</button></div>
@@ -66,6 +73,7 @@ function Overview({ data, go }) {
       <Stat label="Total appreciations" value={stats.likes} icon={Activity}/>
       <Stat label="New messages" value={stats.messages} icon={Mail} tone="gold"/>
     </div>
+    <section className="admin-panel"><h2>Reader analytics · 30 days</h2><p>Anonymous aggregated page views and performance samples. No visitor identities are stored. Counts may include bots.</p>{analyticsError?<p role="alert">{analyticsError}</p>:!analytics?<p role="status">Loading analytics…</p>:<><div className="admin-stats-grid"><Stat label="Page views" value={totals.pageview?.count||0} icon={Activity}/><Stat label="Mean LCP (ms)" value={avg('lcp')} icon={Activity}/><Stat label="Mean CLS" value={avg('cls')} icon={Activity}/><Stat label="Mean TTFB (ms)" value={avg('ttfb')} icon={Activity}/></div><h3>Popular pages</h3>{analytics.top.length?<ul>{analytics.top.map(row=><li key={row._id}><Link to={row._id}>{row._id}</Link> — {row.count} views</li>)}</ul>:<p>No page views recorded yet.</p>}</>}</section>
     <div className="admin-panel-grid">
       <section className="admin-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks, one click away.</p></div></div><div className="quick-actions">
         <button onClick={()=>go('posts','new')}><Plus/><span><b>Create a post</b><small>Start a new story</small></span></button>
@@ -215,7 +223,7 @@ export default function Admin() {
   const refresh=()=>setRefreshKey(k=>k+1);
   useEffect(()=>{apiRequest('/api/admin/session').then(r=>setUser(r.user)).catch(()=>setUser(null)).finally(()=>setChecking(false))},[]);
   useEffect(()=>{if(user)apiRequest('/api/admin/dashboard').then(setDashboard).catch(e=>notify(e.message,'error'))},[user,refreshKey]);
-  async function login(email,password){const r=await apiRequest('/api/admin/login',{method:'POST',body:JSON.stringify({email,password})});setUser(r.user);setSection('overview')}
+  async function login(email,password,otp){const r=await apiRequest('/api/admin/login',{method:'POST',body:JSON.stringify({email,password,...(otp?{otp}:{})})});setUser(r.user);setSection('overview')}
   async function logout(){try{await apiRequest('/api/admin/logout',{method:'POST',body:JSON.stringify({})})}catch{}setUser(null)}
   function go(key,sub){setSection(key);setMobileNav(false);if(key==='posts'&&sub==='new')setEditingPost(null)}
   const title=navItems.find(n=>n[0]===section)?.[1]||'Overview';

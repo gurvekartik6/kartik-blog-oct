@@ -23,6 +23,7 @@ import {
 import { useTheme } from './theme/ThemeProvider.jsx'
 import { apiRequest } from './lib/api.js'
 import ArticleTools from './components/ArticleTools.jsx'
+import PublicAnalytics from './components/PublicAnalytics.jsx'
 const Admin = lazy(() => import('./Admin.jsx'))
 import DOMPurify from 'dompurify'
 
@@ -70,6 +71,7 @@ function usePageMeta (title, description, canonicalPath, canonicalUrl, article) 
       if (!tag) { tag = document.createElement('meta'); tag.setAttribute(attr, key); document.head.append(tag) }
       tag.content = key.endsWith(':image') ? new URL(value, SITE_ORIGIN).href : value
     }
+    document.getElementById('server-structured-data')?.remove()
     const script = document.createElement('script')
     script.type = 'application/ld+json'
     script.textContent = JSON.stringify(article ? [
@@ -733,7 +735,7 @@ function Article ({ posts }) {
           </div>
           <span className='assistant-counter'>{assistantPromptsUsed}/5 prompts</span>
         </div>
-        <p className='assistant-intro'>Kit knows the published writing, pages, links, and approved conversations.</p>
+        <p className='assistant-intro'>Kit searches published writing, pages and links to answer your questions.</p>
         <div className='assistant-messages' aria-live='polite'>
           {!assistantMessages.length && (
             <div className='assistant-welcome'><Sparkles size={16} /> Hi, I’m Kit. Ask me about this story or anything else on the site.</div>
@@ -1061,6 +1063,7 @@ export default function App () {
   const isAdmin = location.pathname.startsWith('/admin')
   return (
     <div className={isAdmin ? 'app-shell admin-route' : 'app-shell'}>
+      {!isAdmin && <PublicAnalytics />}
       {!isAdmin && <Header settings={settings} />}
       {!isAdmin && (error || loading) && <p className='container site-notice' role='status'>{error || 'Loading latest content…'} {error && <button onClick={() => window.location.reload()}>Retry</button>}</p>}
       <Routes>

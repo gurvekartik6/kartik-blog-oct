@@ -17,6 +17,7 @@ const schema = z.object({
   SESSION_SECRET: z.string().min(32, 'SESSION_SECRET must be at least 32 characters'),
   ADMIN_EMAIL: z.string().email(),
   ADMIN_PASSWORD: z.string().min(12),
+  ADMIN_TOTP_SECRET: z.string().regex(/^[A-Z2-7]{32,128}$/).or(z.literal('')).optional().default(''),
   RESEND_API_KEY: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default(''),
   SMTP_HOST: z.string().optional().default(''),

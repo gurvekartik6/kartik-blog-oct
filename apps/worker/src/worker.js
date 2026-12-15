@@ -29,7 +29,7 @@ import {
 
 // Development workaround for the DNS issue on this Windows machine.
 // Must be applied before connecting to MongoDB.
-dns.setServers(['8.8.8.8', '8.8.4.4']);
+if (env.NODE_ENV !== 'production') dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 const QUEUE_NAME = 'newsletter';
 const MAX_ERROR_LENGTH = 500;

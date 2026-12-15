@@ -2724,3 +2724,5 @@ p {
 
 /* Article discovery and reading controls */
 .site-notice{padding-block:12px}.category-filter{display:flex;gap:12px;align-items:center;margin:16px 0}.category-filter select{max-width:100%;padding:8px;background:var(--bg);color:inherit;border:1px solid currentColor;border-radius:6px}.reading-progress{position:fixed;top:0;left:0;height:3px;background:var(--accent);z-index:1000;pointer-events:none}.article-tools{margin:20px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center}.article-toc{flex-basis:100%;padding:14px;border:1px solid currentColor;border-radius:8px}.article-toc a{display:block;margin:6px 0}.article-content h2,.article-content h3{scroll-margin-top:100px}.article-content img{max-width:100%;height:auto}.hero-visual{margin-top:0;padding-top:0}
+
+.admin-panel + .admin-panel-grid{margin-top:24px}.admin-panel .admin-stats-grid{margin-top:12px;margin-bottom:16px}

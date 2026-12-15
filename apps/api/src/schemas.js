@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-export const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200) });
+export const loginSchema = z.object({ email: z.string().email().max(254), password: z.string().min(1).max(200), otp: z.string().regex(/^\d{6}$/).optional() });
 export const postSchema = z.object({
   title: z.string().trim().min(1).max(180),
   slug: z.string().trim().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(200),

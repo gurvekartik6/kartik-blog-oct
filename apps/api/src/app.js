@@ -14,6 +14,8 @@ import sanitizeHtml from 'sanitize-html';
 import { env, isProduction } from './config/env.js';
 import { User, Post, Comment, Like, Subscriber, Page, SiteSettings, NewsletterCampaign, NewsletterDelivery, ContactMessage, AuditLog, Media, PostRevision } from './models/index.js';
 import { requireAdmin } from './middleware/auth.js';
+import { verifyTotp } from './services/totp.js';
+import { DailyMetric } from './models/index.js';
 import { validate } from './middleware/validate.js';
 import { loginSchema, postSchema, commentSchema, subscribeSchema, contactSchema, pageSchema, settingsSchema, assistantSchema } from './schemas.js';
 import { createOpaqueToken, hashToken, visitorHash, unsubscribeTokenForEmail } from './services/tokens.js';
@@ -157,6 +159,20 @@ async function seedDefaults() {
     }
   }
 }
+const analyticsLimiter = rateLimit({windowMs:60000,limit:60,standardHeaders:true,legacyHeaders:false});
+app.post('/api/analytics/event', analyticsLimiter, async (req,res,next) => {
+  try {
+    const {path: route, metric, value} = req.body || {};
+    if(typeof route !== 'string' || !/^\/(?:about|blog(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|journey|contact)?$/.test(route) || route.length>206)
+      return res.status(400).json({error:'Invalid analytics path.'});
+    const limits = {pageview:1,lcp:60000,cls:10,ttfb:60000};
+    if(!Object.hasOwn(limits,metric) || typeof value !== 'number' || !Number.isFinite(value) || value<0 || value>limits[metric] || (metric==='pageview' && value!==1))
+      return res.status(400).json({error:'Invalid analytics event.'});
+    const day = new Date().toISOString().slice(0,10);
+    await DailyMetric.updateOne({day,path:route,metric},{$inc:{count:1,sum:value},$setOnInsert:{expiresAt:new Date(Date.now()+90*86400000)}},{upsert:true});
+    res.status(204).end();
+  } catch(e){next(e);}
+});
 app.get('/api/health', (req, res) => {
   const database = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
   const status = database === 'connected' ? 'ok' : 'degraded';
@@ -427,6 +443,12 @@ app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, re
     const bcrypt = await import('bcryptjs');
     const valid = user && user.active && await bcrypt.default.compare(req.body.password, user.passwordHash);
     if (!valid) return res.status(401).json({ error: 'Invalid email or password.' });
+    if (env.ADMIN_TOTP_SECRET) {
+      const step = verifyTotp(env.ADMIN_TOTP_SECRET, req.body.otp);
+      if (step === null) return res.status(401).json({error:'A valid authenticator code is required.'});
+      const accepted = await User.updateOne({_id:user._id, $or:[{lastTotpStep:{$exists:false}},{lastTotpStep:{$lt:step}}]},{$set:{lastTotpStep:step}});
+      if (!accepted.modifiedCount) return res.status(401).json({error:'This authenticator code has already been used.'});
+    }
     req.session.regenerate(error => {
       if (error) return next(error);
       req.session.user = { id: String(user._id), email: user.email, role: user.role };
@@ -439,9 +461,17 @@ app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, re
 app.get('/api/admin/session', requireAdmin, (req, res) => res.json({ user: req.session.user }));
 app.post('/api/admin/logout', requireAdmin, (req, res, next) => req.session.destroy(error => {
   if (error) return next(error);
-  res.clearCookie('blog.sid', { httpOnly: true, sameSite: 'lax', secure: isProduction });
+  res.clearCookie('blog.sid', { httpOnly: true, sameSite: isProduction ? 'none' : 'lax', secure: isProduction });
   res.status(204).end();
 }));
+app.get('/api/admin/analytics', requireAdmin, async (req,res,next) => {
+  try {
+    const since = new Date(Date.now()-29*86400000).toISOString().slice(0,10);
+    const rows = await DailyMetric.aggregate([{$match:{day:{$gte:since}}},{$group:{_id:{day:'$day',metric:'$metric'},count:{$sum:'$count'},sum:{$sum:'$sum'}}},{$sort:{'_id.day':1}}]);
+    const top = await DailyMetric.aggregate([{$match:{day:{$gte:since},metric:'pageview'}},{$group:{_id:'$path',count:{$sum:'$count'}}},{$sort:{count:-1}},{$limit:10}]);
+    res.json({rows,top,days:30});
+  } catch(e){next(e);}
+});
 app.get('/api/admin/dashboard', requireAdmin, async (req, res, next) => {
   try {
     const [posts, drafts, comments, pendingComments, subscribers, likes, messages, campaigns] = await Promise.all([
