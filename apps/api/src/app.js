@@ -539,9 +539,7 @@ app.get('/api/admin/posts', requireAdmin, async (req, res, next) => {
     const filter = {};
     if(['published','draft','archived'].includes(req.query.status))filter.status=req.query.status;
     if(typeof req.query.q==='string'&&req.query.q.trim()){
-      const query=req.query.q.trim().slice(0,100).replace(/[.*+?^${}()|[\]\\]/g,'\\    const filter = req.query.status ? { status: req.query.status } : {};
-    const items = await Post.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
-    res.json({ items });');
+      const query=req.query.q.trim().slice(0,100).replace(/[.*+?^${}()|[\]\\]/g, char => '\\' + char);
       filter.$or=['title','slug','category'].map(key=>({[key]:{$regex:query,$options:'i'}}));
     }
     const page=Math.min(1000,Math.max(1,Math.trunc(Number(req.query.page)||1)));
