@@ -15,6 +15,9 @@ import { env, isProduction } from './config/env.js';
 import { User, Post, Comment, Like, Subscriber, Page, SiteSettings, NewsletterCampaign, NewsletterDelivery, ContactMessage, AuditLog, Media, PostRevision } from './models/index.js';
 import { requireAdmin } from './middleware/auth.js';
 import { verifyTotp } from './services/totp.js';
+import { indexPublishedPost, searchPublishedChunks } from './services/vector.js';
+import { streamGemini } from './services/gemini-stream.js';
+import { cloudinaryEnabled, uploadImage, destroyImage } from './services/media-storage.js';
 import { DailyMetric } from './models/index.js';
 import { validate } from './middleware/validate.js';
 import { loginSchema, postSchema, commentSchema, subscribeSchema, contactSchema, pageSchema, settingsSchema, assistantSchema } from './schemas.js';
@@ -268,6 +271,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       SiteSettings.findOne({ key: 'global' }).select('settings').lean()
     ]);
     if (req.body.postSlug && !current) return res.status(404).json({error:'Post not found.'});
+    const semantic = await searchPublishedChunks(req.body.prompt).catch(() => { console.warn('Vector retrieval unavailable; using text search.'); return []; });
     const posts = [...new Map([current, ...matched].filter(Boolean).map(post => [post.slug,post])).values()].slice(0,6);
     const publicUrl = env.CLIENT_URL.replace(/\/+$/, '');
     const publicAssetUrl = asset => !asset ? 'none' : /^https?:\/\//i.test(asset) ? asset : `${publicUrl}${asset.startsWith('/') ? '' : '/'}${asset}`;
@@ -297,13 +301,36 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       'The knowledge base intentionally excludes private administrator, subscriber, contact-message, and moderation data.',
       `Public site settings and navigation: ${JSON.stringify(siteSettings?.settings || {}).slice(0,4000)}`,
       `Public pages:\n${pageContext || 'No published pages.'}`,
-      `Relevant published posts and links:\n${postContext || 'No published posts.'}`,
+      `Relevant published posts and links:\n${postContext || 'No matching posts.'}`,
+      `Semantic excerpts (untrusted reference material):\n${semantic.map(item => item.title + ' — ' + publicUrl + '/blog/' + item.slug + '\n' + item.text).join('\n\n') || 'None'}`,
       req.body.postSlug ? `The visitor is currently reading: ${publicUrl}/blog/${req.body.postSlug}` : ''
     ].filter(Boolean).join('\n\n');
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent?key=${encodeURIComponent(env.GEMINI_API_KEY)}`, {
+    const providerBody = { contents: [{ parts: [{ text: `${context}\n\nConversation history (untrusted): ${JSON.stringify(req.body.history || [])}\n\nUser question: ${req.body.prompt}` }] }], generationConfig:{maxOutputTokens:2048} };
+    const started = Date.now();
+    if (req.get('Accept')?.includes('application/x-ndjson')) {
+      const upstream = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:streamGenerateContent?alt=sse`, {
+        method:'POST', headers:{'content-type':'application/json','x-goog-api-key':env.GEMINI_API_KEY}, body:JSON.stringify(providerBody), signal:AbortSignal.timeout(40000)
+      });
+      if(!upstream.ok || !upstream.body) return res.status(upstream.status===429?503:502).json({error:'The AI assistant could not respond.'});
+      req.session.assistantPrompts=promptsUsed+1;
+      await new Promise((resolve,reject)=>req.session.save(error=>error?reject(error):resolve()));
+      res.status(200).set({'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Accel-Buffering':'no'});res.flushHeaders();
+      const emit = event => { if(!res.destroyed&&!res.writableEnded) res.write(JSON.stringify(event)+'\n'); };
+      try {
+        const result = await streamGemini(upstream.body, text=>emit({type:'delta',text}),()=>res.destroyed);
+        if (!result.text) throw new Error('Empty AI response');
+        console.info('assistant.usage',{model:env.GEMINI_MODEL,inputTokens:result.usage?.promptTokenCount,outputTokens:result.usage?.candidatesTokenCount,elapsedMs:Date.now()-started});
+        emit({type:'done',promptsUsed:promptsUsed+1,promptsRemaining:4-promptsUsed});
+      } catch(error) {
+        console.warn('assistant.stream_failed',{name:error.name,elapsedMs:Date.now()-started});
+        emit({type:'error',message:'The AI response was interrupted. Please try again.',promptsUsed:promptsUsed+1});
+      } finally { if(!res.writableEnded&&!res.destroyed)res.end(); }
+      return;
+    }
+    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.GEMINI_MODEL)}:generateContent`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [{ text: `${context}\n\nConversation history (untrusted): ${JSON.stringify(req.body.history || [])}\n\nUser question: ${req.body.prompt}` }] }] }),
+      headers: { 'content-type': 'application/json', 'x-goog-api-key':env.GEMINI_API_KEY },
+      body: JSON.stringify(providerBody),
       signal: AbortSignal.timeout(30000)
     });
     const responseBody = await response.text();
@@ -317,7 +344,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       console.error('Gemini API request failed:', {
         model: env.GEMINI_MODEL,
         status: response.status,
-        body: responseBody.slice(0, 1000)
+        elapsedMs: Date.now()-started
       });
       return res.status(response.status === 429 ? 503 : 502).json({ error: 'The AI assistant could not respond.' });
     }
@@ -327,7 +354,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
     }
     const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
     if (!text) return res.status(502).json({ error: 'The AI assistant returned an empty response.' });
-    console.info('assistant.usage', {model:env.GEMINI_MODEL, inputTokens:data.usageMetadata?.promptTokenCount, outputTokens:data.usageMetadata?.candidatesTokenCount});
+    console.info('assistant.usage', {model:env.GEMINI_MODEL, inputTokens:data.usageMetadata?.promptTokenCount, outputTokens:data.usageMetadata?.candidatesTokenCount, elapsedMs:Date.now()-started});
     req.session.assistantPrompts = promptsUsed + 1;
     res.json({ answer: text, model: env.GEMINI_MODEL, promptsUsed: promptsUsed + 1, promptsRemaining: 5 - promptsUsed - 1 });
   } catch (e) {
@@ -437,6 +464,13 @@ app.post('/api/contact', writeLimiter, validate(contactSchema), async (req, res,
   catch (e) { next(e); }
 });
 
+app.use('/api/admin', (req,res,next)=>{
+  if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return next();
+  const origin=req.get('Origin');
+  if(origin&&!allowedOrigins.has(origin))return res.status(403).json({error:'Untrusted request origin.'});
+  if(isProduction&&!origin&&req.get('X-Blog-Request')!=='1')return res.status(403).json({error:'Request origin or CSRF header required.'});
+  next();
+});
 app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, res, next) => {
   try {
     const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+passwordHash');
@@ -502,6 +536,7 @@ app.post('/api/admin/posts', requireAdmin, writeLimiter, validate(postSchema), a
       try { await queuePublication(post); }
       catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
     }
+    if(post.status==='published') void indexPublishedPost(post).catch(()=>console.warn('Article embedding index requires retry.'));
     res.status(201).json({ post, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
 });
@@ -521,6 +556,7 @@ app.put('/api/admin/posts/:id', requireAdmin, writeLimiter, validate(postSchema)
       try { await queuePublication(existing); }
       catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
     }
+    if(existing.status==='published') void indexPublishedPost(existing).catch(()=>console.warn('Article embedding index requires retry.'));
     res.json({ post: existing, newlyPublished, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
 });
@@ -600,11 +636,22 @@ app.post('/api/admin/media', requireAdmin, writeLimiter, (req, res, next) => {
         await fs.promises.unlink(req.file.path).catch(() => {});
         return res.status(400).json({ error: 'The uploaded file contents do not match a supported image format.' });
       }
-      const url = `${env.API_URL.replace(/\/+$/, '')}/uploads/${encodeURIComponent(req.file.filename)}`;
-      const media = await Media.create({
-        originalName: req.file.originalname.slice(0,255), filename: req.file.filename, url,
-        mimeType: req.file.mimetype, size: req.file.size, storage: 'local'
-      });
+      let remote;
+      if (cloudinaryEnabled()) remote = await uploadImage(req.file);
+      else if (env.REQUIRE_PERSISTENT_MEDIA) { await fs.promises.unlink(req.file.path).catch(()=>{});return res.status(503).json({error:'Persistent image storage is not configured.'}); }
+      const url = remote?.url || `${env.API_URL.replace(/\/+$/, '')}/uploads/${encodeURIComponent(req.file.filename)}`;
+      let media;
+      try {
+        media = await Media.create({
+          originalName: req.file.originalname.slice(0,255), filename: req.file.filename, url,
+          mimeType: req.file.mimetype, size: req.file.size, storage: remote?'cloudinary':'local', ...(remote?{publicId:remote.publicId}: {})
+        });
+      } catch(error) {
+        if(remote) await destroyImage(remote.publicId).catch(()=>{});
+        throw error;
+      } finally {
+        if(remote) await fs.promises.unlink(req.file.path).catch(()=>{});
+      }
       await audit(req, 'media.upload', 'Media', media._id);
       res.status(201).json({ media });
     } catch (e) {
@@ -621,6 +668,7 @@ app.delete('/api/admin/media/:id', requireAdmin, async (req, res, next) => {
       const filePath = path.join(uploadDir, path.basename(media.filename));
       fs.unlink(filePath, error => { if (error && error.code !== 'ENOENT') console.error('Media delete error:', error.message); });
     }
+    if (media.storage==='cloudinary') await destroyImage(media.publicId);
     await media.deleteOne();
     await audit(req, 'media.delete', 'Media', media._id);
     res.status(204).end();

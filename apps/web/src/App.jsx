@@ -21,7 +21,7 @@ import {
   X
 } from 'lucide-react'
 import { useTheme } from './theme/ThemeProvider.jsx'
-import { apiRequest } from './lib/api.js'
+import { apiRequest, streamAssistant } from './lib/api.js'
 import ArticleTools from './components/ArticleTools.jsx'
 import PublicAnalytics from './components/PublicAnalytics.jsx'
 const Admin = lazy(() => import('./Admin.jsx'))
@@ -640,11 +640,15 @@ function Article ({ posts }) {
     setAssistantPrompt('')
     setAssistantBusy(true)
     try {
-      const data = await apiRequest('/api/assistant', { method: 'POST', body: JSON.stringify({ prompt, postSlug: slug, history: assistantMessages.filter(item => !item.error).slice(-8).map(({role,text}) => ({role,text: text.slice(0,4000)})) }) })
-      setAssistantMessages(current => [...current, { role: 'assistant', text: data.answer }])
+      let output = ''
+      const data = await streamAssistant({prompt, postSlug:slug, history:assistantMessages.filter(item=>!item.error).slice(-8).map(({role,text})=>({role,text:text.slice(0,4000)}))}, delta=>{
+        output += delta
+        setAssistantMessages(current => current.at(-1)?.role === 'assistant' ? [...current.slice(0,-1), {role:'assistant',text:output}] : [...current,{role:'assistant',text:output}])
+      })
       setAssistantPromptsUsed(data.promptsUsed)
     } catch (error) {
       setAssistantMessages(current => [...current, { role: 'assistant', text: error.message, error: true }])
+      if (Number.isInteger(error.promptsUsed)) setAssistantPromptsUsed(error.promptsUsed)
       if (error.message.includes('all 5 prompts')) setAssistantPromptsUsed(5)
       else setAssistantPrompt(prompt)
     } finally {

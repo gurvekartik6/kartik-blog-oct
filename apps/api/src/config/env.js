@@ -27,6 +27,12 @@ const schema = z.object({
   NEWSLETTER_QUEUE_ENABLED: z.enum(['true', 'false']).default('false').transform(value => value === 'true'),
   GEMINI_API_KEY: z.string().optional().default(''),
   GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
+  AI_VECTOR_ENABLED: z.enum(['true','false']).default('false').transform(v=>v==='true'),
+  GEMINI_EMBEDDING_MODEL: z.string().min(1).default('gemini-embedding-001'),
+  CLOUDINARY_CLOUD_NAME: z.string().regex(/^[a-zA-Z0-9_-]*$/).optional().default(''),
+  CLOUDINARY_API_KEY: z.string().optional().default(''),
+  CLOUDINARY_API_SECRET: z.string().optional().default(''),
+  REQUIRE_PERSISTENT_MEDIA: z.enum(['true','false']).default('false').transform(v=>v==='true'),
   CORS_ORIGINS: z.string().optional().default('http://localhost:5173')
 });
 

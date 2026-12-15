@@ -121,7 +121,8 @@ const mediaSchema = new Schema({
   mimeType: { type: String, required: true },
   size: { type: Number, required: true, min: 0 },
   alt: { type: String, default: '', maxlength: 250 },
-  storage: { type: String, enum: ['local'], default: 'local' }
+  storage: { type: String, enum: ['local','cloudinary'], default: 'local' },
+  publicId: {type:String}
 }, options);
 export const Media = models.Media || model('Media', mediaSchema);
 
@@ -150,3 +151,7 @@ const dailyMetricSchema = new Schema({day:{type:String,required:true},path:{type
 dailyMetricSchema.index({day:1,path:1,metric:1},{unique:true});
 dailyMetricSchema.index({expiresAt:1},{expireAfterSeconds:0});
 export const DailyMetric = models.DailyMetric || model('DailyMetric',dailyMetricSchema);
+
+const postEmbeddingSchema=new Schema({post:{type:Schema.Types.ObjectId,required:true,index:true},version:{type:String,required:true},model:{type:String,required:true},index:{type:Number,required:true},text:{type:String,required:true,maxlength:4000},vector:{type:[Number],required:true}}, {timestamps:true,versionKey:false});
+postEmbeddingSchema.index({post:1,version:1,model:1,index:1},{unique:true});
+export const PostEmbedding=models.PostEmbedding||model('PostEmbedding',postEmbeddingSchema);

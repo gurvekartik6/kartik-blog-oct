@@ -9,6 +9,10 @@
       "destination": "https://kartik-blog-oct.onrender.com/rss.xml"
     },
     {
+      "source": "/backend/:path*",
+      "destination": "https://kartik-blog-oct.onrender.com/:path*"
+    },
+    {
       "source": "/blog/:slug",
       "destination": "/api/render?slug=:slug"
     },
