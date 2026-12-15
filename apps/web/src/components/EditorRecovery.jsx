@@ -14,7 +14,7 @@ export function useEditorDraft(userId,postId,form,setForm){
   catch{setStatus('Local autosave unavailable. Save your draft manually.')}
  },[key]);
  useEffect(()=>{if(dirty.current)pending.current=setTimeout(flush,700);return()=>clearTimeout(pending.current)},[form,flush]);
- useEffect(()=>{const onHide=()=>{if(document.visibilityState==='hidden')flush()};window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',onHide);return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',onHide)}},[flush]);
+ useEffect(()=>{const onHide=()=>{if(document.visibilityState==='hidden')flush()};window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',onHide);return()=>{window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',onHide);if(dirty.current){try{localStorage.setItem(key,JSON.stringify({form:latest.current,savedAt:new Date().toISOString()}))}catch{}}}},[flush,key]);
  function clear(){dirty.current=false;clearTimeout(pending.current);try{localStorage.removeItem(key)}catch{}setSaved(null)}
  return {saved,status,markDirty:()=>{dirty.current=true;setSaved(null)},flush,clear,restore:()=>{if(saved){dirty.current=true;setForm(saved.form);setSaved(null);setStatus('Local draft restored. Review before saving.')}},discard:()=>{clear();setStatus('Saved local draft discarded.')}};
 }

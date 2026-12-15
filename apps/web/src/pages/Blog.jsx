@@ -18,6 +18,7 @@ export default function Blog ({ posts }) {
   const [hasMore, setHasMore] = useState(false)
   const [pageInfo, setPageInfo] = useState(null)
 
+  useEffect(()=>{setQuery(new URLSearchParams(location.search).get('q')||'');setPage(1)},[location.search]);
   useEffect(()=>{if(new URLSearchParams(location.search).get('focus')==='search')searchRef.current?.focus()},[location.search,pageInfo])
   useEffect(() => {
     apiRequest('/api/pages/blog')

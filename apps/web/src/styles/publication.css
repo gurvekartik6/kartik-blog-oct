@@ -249,7 +249,7 @@
  .publication-brand strong{font-size:13px}
  .publication-brand small{font-size:8px;letter-spacing:.045em;max-width:155px}
  .publication-header-actions{gap:5px}
- .publication-header .icon-button{width:36px;height:36px;flex-basis:36px}
+ .publication-header .icon-button{width:var(--tap-target);height:var(--tap-target);flex-basis:var(--tap-target)}
  .publication-search{display:none}
  .publication-kicker{font-size:10px}
  .editorial-copy h1{font-size:clamp(39px,9.5vw,51px);margin:20px 0}
@@ -301,7 +301,7 @@
  .publication-assistant .assistant-actions{flex-wrap:wrap}
  .publication-assistant .assistant-actions select{flex:1 1 110px}
 }
-@media(max-width:360px){.publication-brand small{max-width:117px}.publication-header .icon-button{width:34px;height:34px;flex-basis:34px}.publication .blog-toolbar{grid-template-columns:minmax(0,1fr)}.publication-about-band{grid-template-columns:1fr}.publication-about-band>.button{grid-column:auto}.library-stats span{font-size:9px}.publication-kicker{letter-spacing:.015em}}
+@media(max-width:360px){.publication-brand small{max-width:117px}.publication .blog-toolbar{grid-template-columns:minmax(0,1fr)}.publication-about-band{grid-template-columns:1fr}.publication-about-band>.button{grid-column:auto}.library-stats span{font-size:9px}.publication-kicker{letter-spacing:.015em}}
 @media(prefers-reduced-motion:reduce){.publication-spinner{animation:none}.publication-series-card:hover,.publication-post:hover{transform:none}}
 
 /* Personal journal identity: no curriculum indicators or completion targets. */

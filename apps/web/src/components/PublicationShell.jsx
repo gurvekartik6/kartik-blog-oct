@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useState,useRef} from 'react';
 import {Link,NavLink,useLocation} from 'react-router-dom';
 import {ArrowRight,ArrowUpRight,BookOpen,Menu,Moon,Search,Sun,X} from 'lucide-react';
 import {useTheme} from '../theme/ThemeProvider.jsx';
@@ -6,14 +6,15 @@ import {apiRequest} from '../lib/api.js';
 const defaults=[{label:'Home',href:'/'}, {label:'Writing',href:'/blog'},{label:'Series',href:'/series'},{label:'About',href:'/about'},{label:'Journey',href:'/journey'},{label:'Contact',href:'/contact'}];
 export function Header({settings}){
  const {theme,toggleTheme}=useTheme(),[open,setOpen]=useState(false),location=useLocation();
+ const menuRef=useRef(null);
  const extra=(Array.isArray(settings.navigation)?settings.navigation:[]).filter(item=>item&&typeof item.label==='string'&&typeof item.href==='string'&&/^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(item.href)&&!['/','/blog','/series','/about','/journey','/contact'].includes(item.href)&&!item.href.startsWith('/admin'));
  const navigation=[...defaults,...extra].slice(0,8);
  useEffect(()=>{setOpen(false)},[location.pathname,location.search]);
- useEffect(()=>{const close=e=>{if(e.key==='Escape')setOpen(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[]);
+ useEffect(()=>{const close=e=>{if(e.key==='Escape'&&open){setOpen(false);menuRef.current?.focus()}};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[open]);
  return <header className="site-header publication-header"><div className="header-inner">
  <Link className="brand publication-brand" to="/" aria-label="Kartik Gurve home" onClick={()=>setOpen(false)}><span className="publication-monogram" aria-hidden="true">kg<span>.</span></span><span><strong>{settings.siteName||'Kartik Gurve'}</strong><small>PERSONAL ENGINEERING JOURNAL</small></span></Link>
  <nav id="site-navigation" aria-label="Main navigation" className={'nav publication-nav'+(open?' nav-open':'')}>{navigation.map(item=><NavLink key={item.href} to={item.href} onClick={()=>setOpen(false)}>{item.label}</NavLink>)}</nav>
- <div className="publication-header-actions"><Link className="icon-button publication-search" to="/blog?focus=search" aria-label="Search articles" title="Search articles"><Search size={19}/></Link><button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={theme==='dark'?'Switch to light mode':'Switch to dark mode'} title="Change theme">{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button><button type="button" className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="site-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={20}/>:<Menu size={20}/>}</button></div>
+ <div className="publication-header-actions"><Link className="icon-button publication-search" to="/blog?focus=search" aria-label="Search articles" title="Search articles"><Search size={19}/></Link><button type="button" className="icon-button theme-toggle" onClick={toggleTheme} aria-label={theme==='dark'?'Switch to light mode':'Switch to dark mode'} title="Change theme">{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button><button type="button" ref={menuRef} className="icon-button mobile-menu" aria-label="Toggle navigation" aria-expanded={open} aria-controls="site-navigation" onClick={()=>setOpen(v=>!v)}>{open?<X size={20}/>:<Menu size={20}/>}</button></div>
  </div></header>;
 }
 export function Footer({settings}){

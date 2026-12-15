@@ -1,13 +1,13 @@
 import {useEffect,useState} from 'react';
 import {Link,useParams} from 'react-router-dom';
 import {ArrowLeft,ArrowRight,BookOpen,Clock,Search} from 'lucide-react';
-import {apiRequest} from '../lib/api.js';
 import usePageMeta from '../hooks/usePageMeta.js';
 import {seriesDescription} from '../lib/seriesCopy.js';
 import ArticleAssistant from './ArticleAssistant.jsx';
 import PublicDataStatus from './PublicDataStatus.jsx';
 import {SeriesCard,TopicIcon} from './PublicationCards.jsx';
-function useSeries(path){const [data,setData]=useState(null),[error,setError]=useState('');useEffect(()=>{const controller=new AbortController();setData(null);setError('');apiRequest(path,{signal:controller.signal}).then(setData).catch(e=>{if(!controller.signal.aborted)setError(e.message)});return()=>controller.abort()},[path]);return {data,error}}
+import useQuery from '../hooks/useQuery.js';
+const useSeries=useQuery;
 export function SeriesDirectory(){
  const {data,error}=useSeries('/api/series'),[query,setQuery]=useState('');
  usePageMeta('Article series','Technical writing grouped by topic, with related articles and implementation notes.','/series');
