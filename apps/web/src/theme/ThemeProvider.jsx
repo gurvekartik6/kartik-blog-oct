@@ -5,15 +5,15 @@ const STORAGE_KEY = 'field-notes-theme'
 
 export function ThemeProvider ({ children }) {
   const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem(STORAGE_KEY)
+    let saved;try { saved=localStorage.getItem(STORAGE_KEY) } catch {}
     if (saved === 'light' || saved === 'dark') return saved
-    return 'dark'
+    return 'light'
   })
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.documentElement.style.colorScheme = theme
-    localStorage.setItem(STORAGE_KEY, theme)
+    try { localStorage.setItem(STORAGE_KEY, theme) } catch {}
   }, [theme])
 
   const value = useMemo(
