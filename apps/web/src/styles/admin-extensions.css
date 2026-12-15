@@ -56,3 +56,9 @@
 .revision-picker .button{margin-top:10px}
 @media(max-width:800px){.contact-journal-grid,.workspace-two{grid-template-columns:minmax(0,1fr)}.contact-journal-side{grid-template-columns:repeat(2,minmax(0,1fr))}.health-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.contact-form-row,.contact-journal-side,.workspace-link-row{grid-template-columns:minmax(0,1fr)}.contact-submit-row{align-items:stretch;flex-direction:column}.contact-submit-row p{max-width:100%}.contact-note{padding:16px}.health-grid{grid-template-columns:minmax(0,1fr)}}
+
+.newsletter-body-preview{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto}
+.newsletter-preview>.newsletter-test{margin:13px 0;justify-content:center}
+.newsletter-schedule{display:grid;gap:6px;color:var(--muted);font-size:13px;margin-top:10px}
+.newsletter-schedule input{min-width:0;width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--text)}
+.newsletter-schedule small{font-size:11px}

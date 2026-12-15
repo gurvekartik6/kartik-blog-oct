@@ -90,7 +90,7 @@ const campaignSchema = new Schema({
   subject: String,
   excerpt: String,
   articleSlug: String,
-  status: { type: String, enum: ['queued', 'processing', 'completed', 'failed'], default: 'queued', index: true },
+  status: { type: String, enum: ['queued', 'processing', 'completed', 'failed', 'cancelled'], default: 'queued', index: true },
   recipientCount: { type: Number, default: 0 },
   sentCount: { type: Number, default: 0 },
   failedCount: { type: Number, default: 0 },

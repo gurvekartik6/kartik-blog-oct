@@ -94,6 +94,15 @@ export function registerManualNewsletter(app,requireAdmin,audit){
    res.json({checked,attempted:rows.length});
   }catch(e){next(e)}
  });
+ app.post('/api/admin/newsletter/broadcast/:id/cancel',requireAdmin,limiter,async(req,res,next)=>{
+  try{
+   if(!validId(req.params.id))return res.status(400).json({error:'Invalid campaign.'});
+   const c=await NewsletterCampaign.findOneAndUpdate({_id:req.params.id,mode:'manual',status:'queued',snapshotReady:true,scheduledAt:{$gt:new Date()}},{$set:{status:'cancelled',completedAt:new Date()}},{new:true}).lean();
+   if(!c)return res.status(409).json({error:'Only future broadcasts that have not started can be cancelled.'});
+   await NewsletterDelivery.updateMany({campaign:c._id,status:'queued'},{$set:{status:'suppressed',lastError:'Campaign cancelled by administrator.'}});
+   await audit(req,'newsletter.cancel','NewsletterCampaign',c._id);res.json({campaign:c});
+  }catch(e){next(e)}
+ });
  app.post('/api/admin/newsletter/broadcast/:id/process',requireAdmin,limiter,async(req,res,next)=>{
   try{
    if(!validId(req.params.id))return res.status(400).json({error:'Invalid campaign.'});
@@ -107,7 +116,7 @@ export function registerManualNewsletter(app,requireAdmin,audit){
 }
 
 async function processBatch(c){
-   if(!['queued','processing'].includes(c.status))return summarize(c._id);
+   if(!['queued','processing'].includes(c.status))return {campaign:c,pending:0};
    if(c.scheduledAt&&c.scheduledAt>new Date())return {campaign:c,pending:c.recipientCount,scheduled:true};
    if(c.post&&!await Post.exists({_id:c.post,...published()})){const error=Error('Article no longer published. Sending paused.');error.status=409;throw error;}
    if(c.status==='queued'){const claimed=await NewsletterCampaign.updateOne({_id:c._id,status:'queued'},{$set:{status:'processing',startedAt:new Date()}});if(!claimed.modifiedCount)return {campaign:c,pending:c.recipientCount};}
