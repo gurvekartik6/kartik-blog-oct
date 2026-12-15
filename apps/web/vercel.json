@@ -1,6 +1,14 @@
 {
   "rewrites": [
     {
+      "source": "/series/:slug",
+      "destination": "/api/render?series=:slug"
+    },
+    {
+      "source": "/series",
+      "destination": "/api/render?series=all"
+    },
+    {
       "source": "/",
       "destination": "/api/render?page=home"
     },

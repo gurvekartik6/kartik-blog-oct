@@ -23,6 +23,7 @@ import {
 import { useTheme } from './theme/ThemeProvider.jsx'
 import { apiRequest } from './lib/api.js'
 import ArticleAssistant from './components/ArticleAssistant.jsx'
+import {SeriesDirectory,SeriesDetail,SeriesNavigation} from './components/LearningSeries.jsx'
 import {responsiveImage} from './lib/images.js'
 import ArticleTools from './components/ArticleTools.jsx'
 import PublicAnalytics from './components/PublicAnalytics.jsx'
@@ -294,7 +295,7 @@ function PostCard ({ post, index = 0 }) {
     >
       <div className='post-card-copy'>
         <div className='post-meta'>
-          <span>{post.category || 'Engineering notes'}</span>
+          <span>{post.category || 'Engineering notes'}{post.seriesOrder?' · Part '+post.seriesOrder:''}</span>
           <span>{post.readTime || 5} min read</span>
         </div>
         <h3>
@@ -482,6 +483,7 @@ function Home ({ posts, settings }) {
 }
 
 function Blog ({ posts }) {
+  const [difficulty,setDifficulty]=useState('')
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('')
   const [categories, setCategories] = useState([])
@@ -502,7 +504,7 @@ function Blog ({ posts }) {
     setSearching(true)
     setSearchError('')
     const timer = window.setTimeout(() => {
-      const params = new URLSearchParams({ limit: '12', page: String(page), q: query, category })
+      const params = new URLSearchParams({ limit: '12', page: String(page), q: query, category, difficulty })
       apiRequest('/api/posts?' + params, { signal: controller.signal })
         .then(r => {
           if (controller.signal.aborted) return
@@ -513,7 +515,7 @@ function Blog ({ posts }) {
         .finally(() => { if (!controller.signal.aborted) setSearching(false) })
     }, 250)
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [query, page, category])
+  }, [query, page, category, difficulty])
   useEffect(() => {
     apiRequest('/api/categories').then(r => setCategories(r.items || [])).catch(() => {})
   }, [])
@@ -562,6 +564,8 @@ function Blog ({ posts }) {
           }
         />
       </div>
+      <Link className='button button-quiet' to='/series'>Explore learning series <ArrowRight size={16}/></Link>
+      <label className='category-filter'>Difficulty <select value={difficulty} onChange={e=>{setDifficulty(e.target.value);setPage(1)}}><option value=''>All levels</option><option value='beginner'>Beginner</option><option value='intermediate'>Intermediate</option><option value='advanced'>Advanced</option></select></label>
       <label className='category-filter'>Category <select value={category} onChange={e => { setCategory(e.target.value); setPage(1) }}><option value=''>All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
       {searchError && <p role='alert'>{searchError} <button className='button button-quiet' onClick={() => window.location.reload()}>Retry</button></p>}
       {searching ? <p role='status'>Loading articles…</p> : searchError ? null : filtered.length ? (
@@ -586,6 +590,7 @@ function Blog ({ posts }) {
 
 function Article ({ posts }) {
   const { slug } = useParams()
+  const [seriesContext,setSeriesContext]=useState(null)
   const [post, setPost] = useState(
     () => posts.find(p => p.slug === slug && p.content) || null
   )
@@ -605,6 +610,7 @@ function Article ({ posts }) {
       .then(data => {
         if (controller.signal.aborted) return
         setPost(data.post)
+        setSeriesContext({series:data.series,previous:data.previous,next:data.next})
         setLikes(data.post.likeCount || 0)
         setComments(data.comments || [])
         setRelated(data.related || [])
@@ -704,7 +710,8 @@ function Article ({ posts }) {
           <p>This story is ready for its rich-text content.</p>
         )}
       </article>
-      <ArticleAssistant slug={slug} />
+      <SeriesNavigation context={seriesContext} post={post}/>
+      <ArticleAssistant slug={slug} seriesSlug={post.seriesSlug||undefined} />
       {related.length > 0 && <section className='related-posts'><span className='eyebrow'>KEEP READING</span><div className='post-grid'>{related.map((item, index) => <PostCard key={item._id} post={item} index={index} />)}</div></section>}
       <div className='article-engagement'>
         <button
@@ -1021,6 +1028,8 @@ export default function App () {
       <Routes>
         <Route path='/' element={<Home posts={posts} settings={settings} />} />
         <Route path='/blog' element={<Blog posts={posts} />} />
+        <Route path='/series' element={<SeriesDirectory />} />
+        <Route path='/series/:slug' element={<SeriesDetail key={location.pathname}/>} />
         <Route path='/blog/:slug' element={<Article key={location.pathname} posts={posts} />} />
         <Route path='/about' element={<About />} />
         <Route path='/journey' element={<Journey />} />

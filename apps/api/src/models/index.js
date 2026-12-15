@@ -29,10 +29,12 @@ const postSchema = new Schema({
   seo: { title: String, description: String, canonicalUrl: String, ogImage: String },
   likeCount: { type: Number, default: 0, min: 0 },
   createdBy: { type: Schema.Types.ObjectId, ref: 'User' },
+  seriesSlug:{type:String,default:'',maxlength:100},seriesOrder:{type:Number,min:1,max:100},difficulty:{type:String,enum:['beginner','intermediate','advanced'],default:'beginner'},
   embeddingVersion:String,embeddingAttempts:{type:Number,default:0},embeddingNextAttempt:Date,embeddingLeaseUntil:Date
 }, options);
 postSchema.index({ status: 1, publishedAt: -1 });
 postSchema.index({status:1,category:1,publishedAt:-1});
+postSchema.index({seriesSlug:1,status:1,seriesOrder:1});
 postSchema.index({status:1,scheduledAt:1});
 postSchema.index({status:1,embeddingNextAttempt:1});
 postSchema.index({ title: 'text', excerpt: 'text', content: 'text' });
@@ -171,3 +173,6 @@ const referralSchema=new Schema({day:String,source:String,count:{type:Number,def
 referralSchema.index({day:1,source:1},{unique:true});referralSchema.index({expiresAt:1},{expireAfterSeconds:0});
 export const ReferralMetric=models.ReferralMetric||model('ReferralMetric',referralSchema);
 export const AppError=expiring('AppError',{method:String,route:String,status:Number,kind:String},30);
+
+const seriesSchema=new Schema({slug:{type:String,required:true,unique:true,match:/^[a-z0-9]+(?:-[a-z0-9]+)*$/},title:{type:String,required:true},description:String,order:Number,plannedArticles:Number,curriculum:[{_id:false,order:Number,title:String}]},options);
+export const Series=models.Series||model('Series',seriesSchema);

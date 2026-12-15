@@ -18,7 +18,7 @@ import { verifyTotp } from './services/totp.js';
 import { indexPublishedPost, searchPublishedChunks } from './services/vector.js';
 import { streamGemini } from './services/gemini-stream.js';
 import { cloudinaryEnabled, uploadImage, destroyImage } from './services/media-storage.js';
-import { DailyMetric, AiUsage, MetricSample, ReferralMetric, AppError } from './models/index.js';
+import { Series, DailyMetric, AiUsage, MetricSample, ReferralMetric, AppError } from './models/index.js';
 import { recordUsage, recordMetric, analyticsReport, registerAdminOperations } from './services/operations.js';
 import { validate } from './middleware/validate.js';
 import { loginSchema, postSchema, commentSchema, subscribeSchema, contactSchema, pageSchema, settingsSchema, assistantSchema } from './schemas.js';
@@ -208,8 +208,9 @@ app.get('/robots.txt', (req, res) => {
 app.get('/sitemap.xml', async (req, res, next) => {
   try {
     const posts = await Post.find({ status: 'published', publishedAt: { $lte: new Date() } }).select('slug updatedAt publishedAt').lean();
+    const series=await Series.find().select('slug').limit(50).lean();
     const urls = [
-      '', '/about', '/blog', '/journey', '/contact',
+      '', '/about', '/blog', '/journey', '/contact', '/series', ...series.map(item=>'/series/'+encodeURIComponent(item.slug)),
       ...posts.map(post => `/blog/${encodeURIComponent(post.slug)}`)
     ].map(route => `<url><loc>${env.CLIENT_URL.replace(/\/+$/, '').replace(/&/g, '&amp;')}${route}</loc></url>`).join('');
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`);
@@ -227,6 +228,22 @@ app.get('/rss.xml', async (req, res, next) => {
     }).join('');
     res.set('Cache-Control','public, max-age=60, s-maxage=300').type('application/rss+xml').send('<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Kartik Gurve - Developer Blog</title><link>' + xmlEscape(origin) + '</link><description>Software engineering and AI articles</description>' + items + '</channel></rss>');
   } catch (e) { next(e); }
+});
+const publishedSeriesFilter=()=>({status:'published',publishedAt:{$lte:new Date()}});
+app.get('/api/series',async(req,res,next)=>{
+  try{
+    const [items,counts]=await Promise.all([Series.find().sort({order:1}).limit(50).select('slug title description order plannedArticles').lean(),Post.aggregate([{$match:{...publishedSeriesFilter(),seriesSlug:{$type:'string',$ne:''}}},{$group:{_id:'$seriesSlug',count:{$sum:1}}}])]);
+    const bySlug=new Map(counts.map(row=>[row._id,row.count]));
+    res.json({items:items.map(item=>({...item,publishedArticles:bySlug.get(item.slug)||0}))});
+  }catch(error){next(error);}
+});
+app.get('/api/series/:slug',async(req,res,next)=>{
+  try{
+    const series=await Series.findOne({slug:req.params.slug}).select('slug title description plannedArticles curriculum').lean();
+    if(!series)return res.status(404).json({error:'Learning series not found.'});
+    const posts=await Post.find({...publishedSeriesFilter(),seriesSlug:series.slug}).sort({seriesOrder:1}).limit(100).select('title slug excerpt difficulty seriesOrder readTime').lean();
+    res.json({series,posts});
+  }catch(error){next(error);}
 });
 app.get('/api/categories', async (req, res, next) => {
   try { const items = await Post.distinct('category', {status:'published', publishedAt:{$lte:new Date()}}); res.json({items:items.filter(Boolean).sort()}); } catch (e) { next(e); }
@@ -247,6 +264,8 @@ app.get('/api/posts', async (req, res, next) => {
     const page = Math.min(Math.max(Math.trunc(Number(req.query.page) || 1), 1), 1000);
     const filter = { status: 'published', publishedAt: { $lte: new Date() } };
     if (req.query.category) filter.category = String(req.query.category).slice(0, 80);
+    if(req.query.difficulty&&['beginner','intermediate','advanced'].includes(req.query.difficulty))filter.difficulty=req.query.difficulty;
+    if(req.query.series)filter.seriesSlug=String(req.query.series).slice(0,100);
     if (req.query.q) filter.$text = { $search: String(req.query.q).slice(0, 100) };
     const [items, total] = await Promise.all([
       Post.find(filter).sort({ publishedAt: -1 }).skip((page - 1) * limit).limit(limit).select('-content -createdBy -__v').lean(),
@@ -269,7 +288,10 @@ app.get('/api/posts/:slug', async (req, res, next) => {
       publishedAt: { $lte: new Date() },
       $or: [{ category: post.category }, ...((post.tags || []).length ? [{ tags: { $in: post.tags } }] : [])]
     }).sort({ publishedAt: -1 }).limit(3).select('-content').lean();
-    res.json({ post, comments, liked, related });
+    const series=post.seriesSlug?await Series.findOne({slug:post.seriesSlug}).select('slug title plannedArticles').lean():null;
+    const lessons=series?await Post.find({...publishedSeriesFilter(),seriesSlug:series.slug}).sort({seriesOrder:1}).limit(100).select('slug title seriesOrder').lean():[];
+    const position=lessons.findIndex(item=>item.slug===post.slug);
+    res.json({post,comments,liked,related,series,previous:position>0?lessons[position-1]:null,next:position>=0?lessons[position+1]||null:null});
   } catch (e) { next(e); }
 });
 
@@ -283,7 +305,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
     }
     const publishedAt = { $lte: new Date() };
     const filter = {status:'published', publishedAt};
-    const fields = 'title slug excerpt content coverImage coverAlt category tags publishedAt readTime seo';
+    const fields = 'title slug excerpt content coverImage coverAlt category tags publishedAt readTime seo seriesSlug seriesOrder difficulty';
     const search = req.body.prompt.replace(/[^\p{L}\p{N}\s]/gu,' ').trim().slice(0,150);
     const [matched, current, pages, siteSettings] = await Promise.all([
       search ? Post.find({...filter, $text:{$search:search}}, {score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(5).select(fields).lean() : [],
@@ -292,8 +314,12 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       SiteSettings.findOne({ key: 'global' }).select('settings').lean()
     ]);
     if (req.body.postSlug && !current) return res.status(404).json({error:'Post not found.'});
+    const selectedSeries=req.body.seriesSlug||current?.seriesSlug;
+    const series=selectedSeries?await Series.findOne({slug:selectedSeries}).select('title slug description').lean():null;
+    const lessons=series?await Post.find({...filter,seriesSlug:series.slug}).sort({seriesOrder:1}).limit(100).select('title slug excerpt seriesOrder').lean():[];
+    const focused=series&&search?await Post.find({...filter,seriesSlug:series.slug,$text:{$search:search}},{score:{$meta:'textScore'}}).sort({score:{$meta:'textScore'}}).limit(4).select(fields).lean():[];
     const semantic = await searchPublishedChunks(req.body.prompt).catch(() => { console.warn('Vector retrieval unavailable; using text search.'); return []; });
-    const posts = [...new Map([current, ...matched].filter(Boolean).map(post => [post.slug,post])).values()].slice(0,6);
+    const posts = [...new Map([current, ...focused, ...matched].filter(Boolean).map(post => [post.slug,post])).values()].slice(0,6);
     const publicUrl = env.CLIENT_URL.replace(/\/+$/, '');
     const publicAssetUrl = asset => !asset ? 'none' : /^https?:\/\//i.test(asset) ? asset : `${publicUrl}${asset.startsWith('/') ? '' : '/'}${asset}`;
     const contentText = content => typeof content === 'string' ? content.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim() : JSON.stringify(content || {});
@@ -323,6 +349,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       `Public site settings and navigation: ${JSON.stringify(siteSettings?.settings || {}).slice(0,4000)}`,
       `Public pages:\n${pageContext || 'No published pages.'}`,
       `Relevant published posts and links:\n${postContext || 'No matching posts.'}`,
+      series?`Selected learning series: ${series.title}. Published lesson index (untrusted): ${JSON.stringify(lessons).slice(0,14000)}. Use /blog/{slug} for article links. Do not claim unpublished lessons exist.`:'',
       `Semantic excerpts (untrusted reference material):\n${semantic.map(item => item.title + ' — ' + publicUrl + '/blog/' + item.slug + '\n' + item.text).join('\n\n') || 'None'}`,
       req.body.postSlug ? `The visitor is currently reading: ${publicUrl}/blog/${req.body.postSlug}` : ''
     ].filter(Boolean).join('\n\n');
