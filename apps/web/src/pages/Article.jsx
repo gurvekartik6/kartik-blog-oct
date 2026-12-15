@@ -99,7 +99,7 @@ export default function Article ({ posts }) {
   return (
     <main className='container article-main publication-article'>
       <Link to='/blog' className='back-link'>
-        ← Article library
+        ← All writing
       </Link>
       <div className='article-heading publication-article-heading'>
         <span className='eyebrow'>

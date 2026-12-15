@@ -62,10 +62,10 @@ export default function Blog ({ posts }) {
           {content.eyebrow || 'TECHNICAL WRITING'}
         </span>
         <h1>
-          Explore the article library.
+          My writing.
         </h1>
         <p>
-          Practical engineering explanations, implementation guides and technical deep dives. Find your next concept by topic or difficulty.
+          Technical articles, engineering notes and experiences. Explore my writing by topic or search for a specific concept.
         </p>
       </div>
       {content.image && (
@@ -75,7 +75,7 @@ export default function Blog ({ posts }) {
           alt={content.imageAlt || ''}
         />
       )}
-      <Link className='button button-quiet blog-series-link' to='/series'>Explore learning series <ArrowRight size={16}/></Link>
+      <Link className='button button-quiet blog-series-link' to='/series'>Browse article series <ArrowRight size={16}/></Link>
       <div className='blog-toolbar'>
       <div className='search-field'>
         <Search size={19} aria-hidden='true'/>
