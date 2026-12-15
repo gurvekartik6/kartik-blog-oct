@@ -26,7 +26,7 @@ export async function requestGemini({model,apiKey,body,streaming=false,signal,fe
   const normalized=normalizeGeminiModel(model);
   const method=streaming?'streamGenerateContent?alt=sse':'generateContent';
   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(normalized)+':'+method;
-  const deadline=AbortSignal.timeout(35000);
+  const deadline=AbortSignal.timeout(45000);
   const requestSignal=signal?AbortSignal.any([signal,deadline]):deadline;
   for(let attempt=0;attempt<2;attempt++){
     let response;

@@ -37,7 +37,7 @@ export async function apiRequest(path, options = {}) {
 }
 
 export async function streamAssistant(payload,onDelta,signal) {
-  const controller=new AbortController();const stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();const timeout=setTimeout(stop,55000);
+  const controller=new AbortController();const stop=()=>controller.abort();signal?.addEventListener('abort',stop,{once:true});if(signal?.aborted)stop();const timeout=setTimeout(stop,75000);
   try{
     const response=await fetch(API_BASE+'/api/assistant',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(payload),signal:controller.signal});
     if(!response.ok||!response.headers.get('content-type')?.includes('application/x-ndjson')){

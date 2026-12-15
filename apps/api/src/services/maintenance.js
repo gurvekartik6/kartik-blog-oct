@@ -8,7 +8,7 @@ export function startMaintenance(){
     running=true;
     try{
       const now=new Date();
-      const candidates=await Post.find({status:'published',publishedAt:{$lte:now},$and:[{$or:[{embeddingNextAttempt:{$exists:false}},{embeddingNextAttempt:{$lte:now}}]},{$or:[{embeddingLeaseUntil:{$exists:false}},{embeddingLeaseUntil:{$lte:now}}]}]}).sort({embeddingNextAttempt:1,_id:1}).limit(4).lean();
+      const candidates=await Post.find({status:'published',publishedAt:{$lte:now},$and:[{$or:[{embeddingNextAttempt:{$exists:false}},{embeddingNextAttempt:{$lte:now}}]},{$or:[{embeddingLeaseUntil:{$exists:false}},{embeddingLeaseUntil:{$lte:now}}]}]}).sort({embeddingNextAttempt:1,_id:1}).limit(1).lean();
       for(const candidate of candidates){
         if(stopped)break;
         const version=versionOf(candidate);
@@ -26,6 +26,7 @@ export function startMaintenance(){
       if(stale.length)await PostEmbedding.deleteMany({_id:{$in:stale.map(x=>x._id)}});
     }catch(error){console.warn('maintenance.failed',{name:error.name});}finally{running=false;}
   }
-  const timer=setInterval(()=>void tick(),60000);timer.unref();void tick();
-  return ()=>{stopped=true;clearInterval(timer);};
+  const timer=setInterval(()=>void tick(),120000);timer.unref();
+  const initial=setTimeout(()=>void tick(),30000);initial.unref();
+  return ()=>{stopped=true;clearTimeout(initial);clearInterval(timer);};
 }
