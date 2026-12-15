@@ -9,6 +9,7 @@ import { apiRequest } from './lib/api.js';
 import { useTheme } from './theme/ThemeProvider.jsx';
 import RichTextEditor from './components/RichTextEditor.jsx';
 import OperationsPanel from './components/OperationsPanel.jsx';
+import NewsletterPanel from './components/NewsletterPanel.jsx';
 
 const navItems = [
   ['overview','Overview',LayoutDashboard],['posts','Posts',FileText],['comments','Comments',MessageSquare],
@@ -38,7 +39,7 @@ function Login({ onLogin }) {
   }
   return <div className="admin-login-wrap"><form className="admin-login" onSubmit={submit}>
     <Link to="/" className="admin-back"><ArrowLeft size={15}/> Back to website</Link>
-    <div className="admin-login-mark">fn.</div><span className="eyebrow">PRIVATE WORKSPACE</span>
+    <div className="admin-login-mark">kg.</div><span className="eyebrow">PRIVATE WORKSPACE</span>
     <h1>Welcome <em>back.</em></h1><p>Sign in to manage your writing and website.</p>
     <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>
@@ -67,7 +68,7 @@ function Overview({ data, go }) {
   const avg=key=>totals[key]?.count?(totals[key].sum/totals[key].count).toFixed(key==='cls'?3:0):'—';
   const stats = data?.stats || {};
   return <div className="admin-content">
-    <div className="admin-page-title"><div><span className="eyebrow">YOUR CONTROL ROOM</span><h1>Good to see you.</h1><p>Here is what is happening across your website.</p></div><button className="button button-dark" onClick={()=>go('posts','new')}><Plus size={16}/> Write a post</button></div>
+    <div className="admin-page-title"><div><span className="eyebrow">YOUR CONTROL ROOM</span><h1>Overview</h1><p>Manage your writing and reader activity.</p></div><button className="button button-dark" onClick={()=>go('posts','new')}><Plus size={16}/> Write a post</button></div>
     <div className="admin-stats-grid">
       <Stat label="Published posts" value={stats.posts} icon={FileText}/>
       <Stat label="Drafts" value={stats.drafts} icon={Pencil} tone="gold"/>
@@ -76,15 +77,15 @@ function Overview({ data, go }) {
       <Stat label="Total appreciations" value={stats.likes} icon={Activity}/>
       <Stat label="New messages" value={stats.messages} icon={Mail} tone="gold"/>
     </div>
-    <section className="admin-panel"><h2>Reader analytics · {days} days</h2><label>Date range <select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label> <button disabled={!analytics} onClick={exportAnalytics}>Export CSV</button><p>Anonymous aggregated page views and performance samples. No visitor identities are stored. Counts may include bots.</p>{analyticsError?<p role="alert">{analyticsError}</p>:!analytics?<p role="status">Loading analytics…</p>:<><div className="admin-stats-grid"><Stat label="Page views" value={totals.pageview?.count||0} icon={Activity}/><Stat label="Mean LCP (ms)" value={avg('lcp')} icon={Activity}/><Stat label="Mean CLS" value={avg('cls')} icon={Activity}/><Stat label="Mean TTFB (ms)" value={avg('ttfb')} icon={Activity}/></div><h3>Core Web Vitals — sampled p75</h3><ul>{(analytics.samples||[]).map(r=><li key={r._id}>{r._id.toUpperCase()}: {r.p75?.[0]?.toFixed(r._id==='cls'?3:0)??'—'} ({r.count} samples)</li>)}</ul><h3>Traffic sources</h3><ul>{(analytics.referrals||[]).map(r=><li key={r._id}>{r._id}: {r.count}</li>)}</ul><h3>Article engagement</h3><ul>{(analytics.engagement||[]).filter(r=>r._id.metric==='read').map(r=><li key={r._id.path}>{r._id.path}: {r.count} deep scrolls</li>)}</ul><h3>AI usage</h3><ul>{(analytics.ai||[]).map(r=><li key={r._id}>{r._id}: {r.requests} requests, {r.inputTokens} input and {r.outputTokens} output tokens, {Math.round(r.meanMs||0)} ms average</li>)}</ul><h3>Popular pages</h3>{analytics.top.length?<ul>{analytics.top.map(row=><li key={row._id}><Link to={row._id}>{row._id}</Link> — {row.count} views</li>)}</ul>:<p>No page views recorded yet.</p>}</>}</section>
+    <details className="admin-panel admin-analytics"><summary>Reader analytics · {days} days</summary><label>Date range <select value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 days</option><option value={30}>30 days</option><option value={90}>90 days</option></select></label> <button disabled={!analytics} onClick={exportAnalytics}>Export CSV</button><p>Anonymous aggregated page views and performance samples. No visitor identities are stored. Counts may include bots.</p>{analyticsError?<p role="alert">{analyticsError}</p>:!analytics?<p role="status">Loading analytics…</p>:<><div className="admin-stats-grid"><Stat label="Page views" value={totals.pageview?.count||0} icon={Activity}/><Stat label="Mean LCP (ms)" value={avg('lcp')} icon={Activity}/><Stat label="Mean CLS" value={avg('cls')} icon={Activity}/><Stat label="Mean TTFB (ms)" value={avg('ttfb')} icon={Activity}/></div><h3>Core Web Vitals — sampled p75</h3><ul>{(analytics.samples||[]).map(r=><li key={r._id}>{r._id.toUpperCase()}: {r.p75?.[0]?.toFixed(r._id==='cls'?3:0)??'—'} ({r.count} samples)</li>)}</ul><h3>Traffic sources</h3><ul>{(analytics.referrals||[]).map(r=><li key={r._id}>{r._id}: {r.count}</li>)}</ul><h3>Article engagement</h3><ul>{(analytics.engagement||[]).filter(r=>r._id.metric==='read').map(r=><li key={r._id.path}>{r._id.path}: {r.count} deep scrolls</li>)}</ul><h3>AI usage</h3><ul>{(analytics.ai||[]).map(r=><li key={r._id}>{r._id}: {r.requests} requests, {r.inputTokens} input and {r.outputTokens} output tokens, {Math.round(r.meanMs||0)} ms average</li>)}</ul><h3>Popular pages</h3>{analytics.top.length?<ul>{analytics.top.map(row=><li key={row._id}><Link to={row._id}>{row._id}</Link> — {row.count} views</li>)}</ul>:<p>No page views recorded yet.</p>}</>}</details>
     <div className="admin-panel-grid">
       <section className="admin-panel"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common tasks, one click away.</p></div></div><div className="quick-actions">
         <button onClick={()=>go('posts','new')}><Plus/><span><b>Create a post</b><small>Start a new story</small></span></button>
         <button onClick={()=>go('comments')}><MessageSquare/><span><b>Review comments</b><small>Moderate reader responses</small></span></button>
         <button onClick={()=>go('pages')}><Settings/><span><b>Edit homepage</b><small>Change your public content</small></span></button>
-        <button onClick={()=>go('newsletter')}><Mail/><span><b>Newsletter campaigns</b><small>Notify confirmed subscribers</small></span></button>
+        <button onClick={()=>go('newsletter')}><Mail/><span><b>Send newsletter</b><small>Preview and broadcast an article</small></span></button>
       </div></section>
-      <section className="admin-panel"><div className="panel-heading"><div><h2>Publishing checklist</h2><p>Before you announce a new story.</p></div></div><ul className="admin-checklist"><li><Check/> Preview your article and cover image</li><li><Check/> Add a clear excerpt and category</li><li><Check/> Check the article slug and SEO description</li><li><Check/> Publishing automatically queues the newsletter announcement</li></ul></section>
+      <section className="admin-panel"><div className="panel-heading"><div><h2>Publishing checklist</h2><p>Before you announce a new story.</p></div></div><ul className="admin-checklist"><li><Check/> Preview your article and cover image</li><li><Check/> Add a clear excerpt and category</li><li><Check/> Check the article slug and SEO description</li><li><Check/> Send a newsletter only when you are ready</li></ul></section>
     </div>
   </div>;
 }
@@ -199,14 +200,6 @@ function Media({ notify }) {
   return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">ASSET LIBRARY</span><h1>Media</h1><p>Upload images, copy their URL, and reuse them in stories and pages.</p></div><label className="button button-dark media-upload-button"><UploadCloud size={16}/>{busy?'Uploading…':'Upload images'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple disabled={busy} onChange={upload}/></label></div>{loading?<div className="admin-loading">Loading media…</div>:!items.length?<Empty title="Your library is empty" detail="Upload a cover image or other visual asset to get started."/>:<div className="media-grid">{items.map(m=><article className="media-card" key={m._id}><img src={m.url} alt={m.alt||m.originalName}/><div><b title={m.originalName}>{m.originalName}</b><small>{Math.ceil((m.size||0)/1024)} KB</small><div className="media-actions"><button onClick={()=>{navigator.clipboard?.writeText(m.url);notify('Image URL copied.')}}>Copy URL</button><button onClick={()=>remove(m)} aria-label="Delete media"><Trash2 size={14}/></button></div></div></article>)}</div>}</div>;
 }
 
-function Newsletter({ notify }) {
-  const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);const [busyId,setBusyId]=useState('');
-  const load=useCallback(async()=>{try{const campaigns=await apiRequest('/api/admin/campaigns');setItems(campaigns.items||[])}catch(e){notify(e.message,'error')}finally{setLoading(false)}},[]);
-  useEffect(()=>{load()},[load]);
-  async function retry(campaign){setBusyId(campaign._id);try{await apiRequest(`/api/admin/campaigns/${campaign._id}/retry`,{method:'POST',body:JSON.stringify({})});notify('Campaign retry queued.');await load()}catch(e){notify(e.message,'error')}finally{setBusyId('')}}
-  return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">DIRECT TO INBOX</span><h1>Newsletter</h1><p>Publishing a story automatically queues an announcement for confirmed subscribers.</p></div></div><section className="admin-panel campaign-history"><div className="panel-heading"><div><h2>Campaign history</h2><p>Delivery counts are updated by the background worker. Failed campaigns can be retried.</p></div></div>{loading?<p>Loading campaigns…</p>:!items.length?<Empty title="No campaigns yet" detail="Publish a story to queue its announcement."/>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Story</th><th>Status</th><th>Recipients</th><th>Sent</th><th>Failed</th><th>Created</th><th>Action</th></tr></thead><tbody>{items.map(c=><tr key={c._id}><td>{c.post?.title||'Post'}</td><td><span className={`status-pill ${c.status}`}>{c.status}</span></td><td>{c.recipientCount}</td><td>{c.sentCount}</td><td>{c.failedCount}</td><td>{new Date(c.createdAt).toLocaleDateString()}</td><td>{c.status==='failed'&&<button className="comment-admin-action" disabled={busyId===c._id} onClick={()=>retry(c)}>{busyId===c._id?'Retrying…':'Retry'}</button>}</td></tr>)}</tbody></table></div>}</section></div>;
-}
-
 function Messages({ notify }) {
   const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);
   const load=useCallback(async()=>{try{const r=await apiRequest('/api/admin/contact-messages');setItems(r.items||[])}catch(e){notify(e.message,'error')}finally{setLoading(false)}},[]);
@@ -240,7 +233,7 @@ export default function Admin() {
   if(!user)return <Login onLogin={login}/>;
   return <div className="admin-shell">
     {mobileNav&&<button className="admin-overlay-dismiss" aria-label="Close navigation" onClick={()=>setMobileNav(false)}/>}
-    <aside id="admin-navigation" className={`admin-sidebar ${mobileNav?'mobile-open':''}`}><Link to="/" className="admin-brand"><span className="brand-mark">fn.</span><span>Developer Blog<small>ADMIN STUDIO</small></span></Link><div className="admin-side-label">WORKSPACE</div><nav>{navItems.map(([key,label,Icon])=><button key={key} className={section===key?'active':''} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span>{key==='comments'&&dashboard?.stats?.pendingComments>0&&<i>{dashboard.stats.pendingComments}</i>}</button>)}</nav><div className="admin-sidebar-bottom"><div className="admin-user"><div className="admin-avatar">{user.email?.slice(0,1).toUpperCase()}</div><span><b>{user.email}</b><small>Administrator</small></span></div><button onClick={logout}><LogOut size={16}/> Sign out</button></div></aside>
+    <aside id="admin-navigation" className={`admin-sidebar ${mobileNav?'mobile-open':''}`}><Link to="/" className="admin-brand"><span className="brand-mark">kg.</span><span>Developer Blog<small>ADMIN WORKSPACE</small></span></Link><nav aria-label="Admin navigation">{[['Workspace',['overview','posts','pages','media']],['Readers',['newsletter','subscribers','comments','messages']],['Settings',['settings','operations']]].map(([group,keys])=><div className="admin-nav-group" key={group}><div className="admin-side-label">{group}</div>{keys.map(key=>{const [,label,Icon]=navItems.find(n=>n[0]===key);return <button key={key} aria-current={section===key?'page':undefined} className={section===key?'active':''} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span>{key==='comments'&&dashboard?.stats?.pendingComments>0&&<i>{dashboard.stats.pendingComments}</i>}</button>})}</div>)}</nav><div className="admin-sidebar-bottom"><div className="admin-user"><div className="admin-avatar">{user.email?.slice(0,1).toUpperCase()}</div><span><b>{user.email}</b><small>Administrator</small></span></div><button onClick={logout}><LogOut size={16}/> Sign out</button></div></aside>
     <div className="admin-main"><header className="admin-topbar"><button className="admin-mobile-toggle" aria-label="Toggle administrator navigation" aria-expanded={mobileNav} aria-controls="admin-navigation" onClick={()=>setMobileNav(!mobileNav)}><ChevronDown size={18}/></button><div><span className="eyebrow">DEVELOPER BLOG / {title.toUpperCase()}</span></div><div className="admin-top-actions"><a href="/" target="_blank" rel="noreferrer"><ExternalLink size={15}/> View site</a><button className="icon-button" onClick={toggleTheme} aria-label="Toggle theme">{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button></div></header><Notice notice={notice} clear={()=>setNotice(null)}/>
       {section==='overview'&&<Overview data={dashboard} go={go}/>}
       {section==='posts'&&<Posts key={refreshKey} notify={notify} editPost={setEditingPost}/>}
@@ -248,7 +241,7 @@ export default function Admin() {
       {section==='subscribers'&&<Subscribers notify={notify}/>}
       {section==='pages'&&<Pages notify={notify}/>}
       {section==='media'&&<Media notify={notify}/>}
-      {section==='newsletter'&&<Newsletter notify={notify}/>}
+      {section==='newsletter'&&<NewsletterPanel notify={notify}/>}
       {section==='messages'&&<Messages notify={notify}/>}
       {section==='settings'&&<SiteSettingsPanel notify={notify}/>}
       {section==='operations'&&<OperationsPanel notify={notify} onSignOut={()=>setUser(null)}/>}
