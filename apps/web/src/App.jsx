@@ -139,7 +139,11 @@ function Header ({ settings }) {
           /^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(item.href)
       )
     : fallbackNavigation
-  const visibleNavigation = navigation.length ? navigation : fallbackNavigation
+  const configuredNavigation = navigation.length ? navigation : fallbackNavigation
+  const visibleNavigation = configuredNavigation.some(item=>item.href==='/series') ? configuredNavigation : [...configuredNavigation.slice(0,3),{label:'Series',href:'/series'},...configuredNavigation.slice(3)]
+  const location=useLocation()
+  useEffect(()=>{setOpen(false)},[location.pathname])
+  useEffect(()=>{const close=e=>{if(e.key==='Escape')setOpen(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[])
   return (
     <header className='site-header'>
       <div className='header-inner'>
@@ -154,11 +158,12 @@ function Header ({ settings }) {
           className='mobile-menu icon-button'
           aria-label='Toggle navigation'
           aria-expanded={open}
+          aria-controls='site-navigation'
           onClick={() => setOpen(!open)}
         >
           {open ? <X size={20} /> : <Menu size={20} />}
         </button>
-        <nav className={open ? 'nav nav-open' : 'nav'}>
+        <nav id='site-navigation' aria-label='Main navigation' className={open ? 'nav nav-open' : 'nav'}>
           {visibleNavigation.map(item => (
             <NavLink
               key={`${item.label}-${item.href}`}
@@ -552,6 +557,8 @@ function Blog ({ posts }) {
           alt={content.imageAlt || ''}
         />
       )}
+      <Link className='button button-quiet blog-series-link' to='/series'>Explore learning series <ArrowRight size={16}/></Link>
+      <div className='blog-toolbar'>
       <div className='search-field'>
         <span>⌕</span>
         <input
@@ -564,9 +571,9 @@ function Blog ({ posts }) {
           }
         />
       </div>
-      <Link className='button button-quiet' to='/series'>Explore learning series <ArrowRight size={16}/></Link>
       <label className='category-filter'>Difficulty <select value={difficulty} onChange={e=>{setDifficulty(e.target.value);setPage(1)}}><option value=''>All levels</option><option value='beginner'>Beginner</option><option value='intermediate'>Intermediate</option><option value='advanced'>Advanced</option></select></label>
       <label className='category-filter'>Category <select value={category} onChange={e => { setCategory(e.target.value); setPage(1) }}><option value=''>All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
+      </div>
       {searchError && <p role='alert'>{searchError} <button className='button button-quiet' onClick={() => window.location.reload()}>Retry</button></p>}
       {searching ? <p role='status'>Loading articles…</p> : searchError ? null : filtered.length ? (
         <div className='post-grid blog-grid'>
@@ -1020,11 +1027,13 @@ export default function App () {
   const { posts, settings, error, loading } = useSiteData()
   const location = useLocation()
   const isAdmin = location.pathname.startsWith('/admin')
+  useEffect(()=>{if(!location.hash)window.scrollTo({top:0,behavior:'instant'})},[location.pathname,location.hash])
   return (
     <div className={isAdmin ? 'app-shell admin-route' : 'app-shell'}>
       {!isAdmin && <PublicAnalytics />}
-      {!isAdmin && <Header settings={settings} />}
+      {!isAdmin && <><a className='skip-link' href='#main-content'>Skip to content</a><Header settings={settings} /></>}
       {!isAdmin && (error || loading) && <p className='container site-notice' role='status'>{error || 'Loading latest content…'} {error && <button onClick={() => window.location.reload()}>Retry</button>}</p>}
+      <div id='main-content' tabIndex={-1}>
       <Routes>
         <Route path='/' element={<Home posts={posts} settings={settings} />} />
         <Route path='/blog' element={<Blog posts={posts} />} />
@@ -1045,6 +1054,7 @@ export default function App () {
           }
         />
       </Routes>
+      </div>
       {!isAdmin && <Footer settings={settings} />}
     </div>
   )
