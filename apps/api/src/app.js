@@ -30,6 +30,7 @@ import { newsletterQueue } from './services/queue.js';
 import {registerManualNewsletter} from './services/manual-newsletter.js';
 import {registerAdminWorkspace} from './services/admin-workspace.js';
 import {registerPublicContent} from './routes/public-content.js';
+import {registerAdminLists} from './routes/admin-lists.js';
 import {registerResendWebhook} from './routes/resend-webhook.js';
 import {cacheGroup,affectedCacheGroups} from './services/cache-policy.js';
 
@@ -540,12 +541,6 @@ app.patch('/api/admin/comments/:id', requireAdmin, async (req, res, next) => {
     res.json({ comment });
   } catch (e) { next(e); }
 });
-app.get('/api/admin/subscribers', requireAdmin, async (req, res, next) => {
-  try {
-    const items = await Subscriber.find().select('email status consentAt confirmedAt unsubscribedAt createdAt').sort({ createdAt: -1 }).limit(5000).lean();
-    res.json({ items });
-  } catch (e) { next(e); }
-});
 app.get('/api/admin/pages', requireAdmin, async (req, res, next) => {
   try { res.json({ items: await Page.find().sort({ key: 1 }).lean() }); } catch (e) { next(e); }
 });
@@ -624,15 +619,9 @@ app.delete('/api/admin/media/:id', requireAdmin, async (req, res, next) => {
     res.status(204).end();
   } catch (e) { next(e); }
 });
-app.get('/api/admin/contact-messages', requireAdmin, async (req, res, next) => {
-  try { res.json({ items: await ContactMessage.find().sort({ createdAt: -1 }).limit(500).lean() }); } catch (e) { next(e); }
-});
+registerAdminLists(app,requireAdmin);
 registerManualNewsletter(app,requireAdmin,audit);
 registerAdminWorkspace(app,requireAdmin,writeLimiter,audit);
-app.get('/api/admin/campaigns', requireAdmin, async (req, res, next) => {
-  try { res.json({ items: await NewsletterCampaign.find().populate('post', 'title slug').sort({ createdAt: -1 }).limit(200).lean() }); } catch (e) { next(e); }
-});
-
 app.post('/api/admin/campaigns/:id/retry', requireAdmin, writeLimiter, async (req, res, next) => {
   try {
     if (!env.NEWSLETTER_QUEUE_ENABLED) return res.status(503).json({ error: 'Newsletter delivery is disabled until Redis is enabled.' });

@@ -1,13 +1,6 @@
 
-import dns from 'node:dns';
 import mongoose from 'mongoose';
 import { env } from './config/env.js';
-
-// Development workaround for the DNS issue on this machine.
-// Render and other production hosts must use their configured DNS resolvers.
-if (env.NODE_ENV !== 'production') {
-  dns.setServers(['8.8.8.8']);
-}
 
 mongoose.set('strictQuery', true);
 
@@ -29,7 +22,10 @@ export async function connectDatabase() {
   connectionPromise = mongoose
     .connect(env.MONGODB_URI, {
       serverSelectionTimeoutMS: 15000,
-      connectTimeoutMS: 10000
+      connectTimeoutMS: 10000,
+      maxPoolSize: 12,
+      minPoolSize: 0,
+      maxIdleTimeMS: 60000
     })
     .then(() => {
       console.log('MongoDB connected successfully.');

@@ -1,3 +1,5 @@
+import Pagination from '../../components/Pagination.jsx';
+import useQuery from '../../hooks/useQuery.js';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -19,10 +21,9 @@ export function Comments({ notify }) {
 }
 
 export function Subscribers({ notify }) {
-  const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);const [query,setQuery]=useState('');
-  const load=useCallback(async()=>{try{const r=await apiRequest('/api/admin/subscribers');setItems(r.items||[])}catch(e){notify(e.message,'error')}finally{setLoading(false)}},[]);
-  useEffect(()=>{load()},[load]);
-  const filtered=items.filter(s=>s.email.toLowerCase().includes(query.toLowerCase()));
+  const [query,setQuery]=useState(''),[page,setPage]=useState(1);
+  const {data,error,loading}=useQuery('/api/admin/subscribers?'+new URLSearchParams({q:query,page:String(page)}));
+  const filtered=data?.items||[];
   function exportCsv(){const rows=[['email','status','consentAt','confirmedAt'],...filtered.map(s=>[s.email,s.status,s.consentAt||'',s.confirmedAt||''])];const csv=rows.map(row=>row.map(v=>`"${String(v).replace(/"/g,'""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8;'}));const a=document.createElement('a');a.href=url;a.download='newsletter-subscribers.csv';a.click();URL.revokeObjectURL(url)}
-  return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">YOUR READERS</span><h1>Subscribers</h1><p>Manage newsletter audience and consent records. Keep this information private.</p></div><button className="button button-dark" onClick={exportCsv}>Export CSV</button></div><label className="admin-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search email"/></label>{loading?<div className="admin-loading">Loading subscribers…</div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Email</th><th>Status</th><th>Consent</th><th>Confirmed</th></tr></thead><tbody>{filtered.map(s=><tr key={s._id}><td>{s.email}</td><td><span className={`status-pill ${s.status}`}>{s.status}</span></td><td>{s.consentAt?new Date(s.consentAt).toLocaleDateString():'—'}</td><td>{s.confirmedAt?new Date(s.confirmedAt).toLocaleDateString():'—'}</td></tr>)}</tbody></table></div>}</div>;
+  return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">YOUR READERS</span><h1>Subscribers</h1><p>Manage newsletter audience and consent records. Keep this information private.</p></div><button className="button button-dark" onClick={exportCsv} disabled={loading||!filtered.length}>Export this page</button></div><label className="admin-search"><Search size={16}/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} aria-label="Search subscriber email" placeholder="Search email"/></label>{error?<p role="alert">{error}</p>:loading?<div className="admin-loading">Loading subscribers…</div>:<div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Email</th><th>Status</th><th>Consent</th><th>Confirmed</th></tr></thead><tbody>{filtered.map(s=><tr key={s._id}><td>{s.email}</td><td><span className={`status-pill ${s.status}`}>{s.status}</span></td><td>{s.consentAt?new Date(s.consentAt).toLocaleDateString():'—'}</td><td>{s.confirmedAt?new Date(s.confirmedAt).toLocaleDateString():'—'}</td></tr>)}</tbody></table></div>}<Pagination page={page} total={data?.total} hasMore={data?.hasMore} loading={loading} onChange={setPage}/></div>;
 }

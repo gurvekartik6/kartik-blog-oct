@@ -2,12 +2,18 @@
 set -euo pipefail
 umask 077
 : "${MONGODB_URI:?Set MONGODB_URI in the environment}"
-: "${BACKUP_DIR:?Set BACKUP_DIR to a private directory outside the repository}"
+: "${BACKUP_DIR:?Set BACKUP_DIR to protected storage outside the repository}"
+: "${AGE_RECIPIENTS_FILE:?Set AGE_RECIPIENTS_FILE to public age recipient keys}"
+for cmd in mongodump age python3; do command -v "$cmd" >/dev/null || { echo "Required tool missing: $cmd" >&2; exit 1; }; done
+test -r "$AGE_RECIPIENTS_FILE"
 mkdir -p "$BACKUP_DIR"
-archive="$BACKUP_DIR/blog-$(date -u +%Y%m%dT%H%M%SZ).archive.gz"
-if ! mongodump --uri="$MONGODB_URI" --archive="$archive" --gzip; then
-  rm -f "$archive"
-  exit 1
-fi
-chmod 600 "$archive"
-printf 'Backup created: %s\nEncrypt and transfer to protected storage; verify restore separately.\n' "$archive"
+config=$(mktemp)
+target="$BACKUP_DIR/blog-$(date -u +%Y%m%dT%H%M%SZ).archive.gz.age"
+temporary=$(mktemp "$BACKUP_DIR/.backup.XXXXXXXX")
+trap 'rm -f "$config" "$temporary"' EXIT
+python3 -c 'import os,json,sys; json.dump({"uri":os.environ["MONGODB_URI"]},open(sys.argv[1],"w"))' "$config"
+mongodump --config="$config" --archive --gzip | age -R "$AGE_RECIPIENTS_FILE" -o "$temporary"
+test -s "$temporary"
+chmod 600 "$temporary"
+mv -n "$temporary" "$target"
+printf 'Encrypted backup created: %s\n' "$target"
