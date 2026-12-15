@@ -110,18 +110,7 @@
 .about-band-symbol{display:grid;place-items:center;width:70px;height:70px;border-radius:18px;background:var(--soft);color:var(--accent-strong)}
 .publication-about-band h2{font-size:clamp(25px,3.2vw,39px);margin:8px 0}
 .publication-about-band p{max-width:680px;margin:0;color:var(--muted);font-size:15px;line-height:1.7}
-.publication-footer{background:var(--surface);border-top:1px solid var(--line);padding:50px max(var(--gutter),calc((100% - 1240px)/2)) 20px}
-.publication-footer-grid{display:grid;grid-template-columns:1fr .65fr 1.3fr;gap:36px;padding-bottom:35px}
-.footer-identity p,.footer-newsletter p{color:var(--muted);font-size:13px;line-height:1.7;margin:16px 0}
-.publication-social,.footer-links{display:flex;flex-wrap:wrap;gap:12px}
-.publication-social a,.footer-links a{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:4px}
-.footer-links{flex-direction:column;gap:10px}
-.footer-links h3{font-size:15px;margin:0 0 5px}
-.footer-newsletter h2{font-size:26px;margin:6px 0 10px}
-.footer-newsletter p{margin:0 0 13px}
-.footer-newsletter .subscribe-form{padding:0}
-.publication-footer .footer-bottom{font-size:11px}
-.publication-footer .footer-bottom>a{display:flex;align-items:center;gap:6px}
+
 .publication-index .page-intro{margin-bottom:32px}
 .publication .page-intro h1{font-size:clamp(36px,5vw,63px);line-height:1.13;letter-spacing:-.045em;max-width:950px}
 .publication .page-intro>p{max-width:700px;font-size:16px;line-height:1.7}
@@ -214,8 +203,6 @@
  .publication-header .header-inner{gap:12px}
  .publication-nav{gap:5px}
  .publication-nav>a{padding:9px 6px;font-size:12px}
- .publication-footer-grid{grid-template-columns:1fr 1fr;gap:25px}
- .footer-newsletter{grid-column:1/-1;max-width:650px}
 }
 @media(max-width:1024px){
  .publication-header .header-inner{min-height:69px}
@@ -274,9 +261,6 @@
  .publication-post .post-card-copy{padding:17px}
  .publication-post-art,.publication-cover{height:105px;min-height:105px}
  .publication-post h3{font-size:21px}
- .publication-footer{padding-top:34px}
- .publication-footer-grid{grid-template-columns:minmax(0,1fr);gap:24px}
- .footer-newsletter{grid-column:auto}
  .publication .page-intro h1{font-size:37px}
  .publication .blog-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px}
  .publication .search-field input{font-size:16px}

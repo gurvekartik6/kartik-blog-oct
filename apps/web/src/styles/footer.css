@@ -1,0 +1,69 @@
+/* Shared publication footer. Scoped rules supersede older generic footer/form styles. */
+.publication-footer{
+ background:var(--surface);
+ border-top:1px solid var(--line);
+ padding:50px max(var(--gutter),calc((100% - 1240px)/2)) 20px;
+ min-width:0;
+}
+.publication-footer-grid{
+ display:grid;
+ grid-template-columns:minmax(0,1fr) minmax(0,.65fr) minmax(0,1.3fr);
+ align-items:start;
+ gap:36px;
+ padding-bottom:35px;
+}
+.publication-footer-grid>*{min-width:0;max-width:100%}
+.publication-footer .footer-identity .publication-brand{width:fit-content;max-width:100%;align-items:center;gap:11px}
+.publication-footer .footer-identity .publication-brand>span{min-width:0;overflow-wrap:anywhere}
+.publication-footer .footer-identity .publication-brand small{max-width:none}
+.publication-footer .footer-identity p,.publication-footer .footer-newsletter p{color:var(--muted);font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.publication-footer .footer-identity p{margin:16px 0;max-width:42ch}
+.publication-footer .publication-social{display:flex;flex-wrap:wrap;gap:8px 12px}
+.publication-footer .publication-social:empty{display:none}
+.publication-footer .publication-social a,.publication-footer .footer-links a{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:4px;min-width:0;overflow-wrap:anywhere}
+.publication-footer .publication-social a svg{flex-shrink:0}
+.publication-footer .footer-links{min-width:0}
+.publication-footer .footer-links h3{font-size:15px;margin:0 0 10px}
+.publication-footer .footer-link-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px}
+.publication-footer .footer-newsletter h2{font-size:26px;line-height:1.2;margin:6px 0 10px;overflow-wrap:anywhere}
+.publication-footer .footer-newsletter p{margin:0 0 13px}
+.publication-footer .subscribe-form{padding:0;min-width:0}
+.publication-footer .subscribe-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:stretch;gap:10px;margin-top:9px}
+.publication-footer .subscribe-row input{width:100%;min-width:0;min-height:46px}
+.publication-footer .subscribe-row .button{min-height:46px;align-self:stretch;justify-content:center}
+.publication-footer .subscribe-form small{overflow-wrap:anywhere;min-height:1.7em}
+.publication-footer .footer-bottom{font-size:11px;line-height:1.6;gap:12px 24px;overflow-wrap:anywhere}
+.publication-footer .footer-bottom>*{min-width:0;max-width:100%}
+.publication-footer .footer-bottom>a{display:flex;align-items:center;gap:6px}
+.publication-footer a:hover{color:var(--accent-strong)}
+@media(max-width:1100px){
+ .publication-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+ .publication-footer .footer-newsletter{grid-column:1/-1;max-width:650px;width:100%}
+}
+@media(max-width:640px){
+ .publication-footer{padding:32px var(--gutter) 20px}
+ .publication-footer-grid{grid-template-columns:minmax(0,1fr);gap:24px;padding-bottom:24px}
+ .publication-footer .footer-identity .publication-brand{gap:10px}
+ .publication-footer .footer-identity .publication-brand strong{font-size:15px;line-height:1.35}
+ .publication-footer .footer-identity .publication-brand small{font-size:9px;letter-spacing:.045em}
+ .publication-footer .footer-identity .publication-monogram{width:42px;height:42px;flex-basis:42px}
+ .publication-footer .footer-identity p{margin:12px 0 0}
+ .publication-footer .publication-social:not(:empty){margin-top:8px}
+ .publication-footer .publication-social a{min-height:44px}
+ .publication-footer .footer-links{border-top:1px solid var(--line);padding-top:20px}
+ .publication-footer .footer-links h3{margin-bottom:6px}
+ .publication-footer .footer-link-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+ .publication-footer .footer-link-grid>a{min-height:44px;line-height:1.5}
+ .publication-footer .footer-newsletter{grid-column:auto;max-width:none;padding:18px 14px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius)}
+ .publication-footer .footer-newsletter h2{font-size:24px;letter-spacing:-.035em}
+ .publication-footer .subscribe-row{grid-template-columns:minmax(0,1fr);gap:8px}
+ .publication-footer .subscribe-row input{font-size:16px}
+ .publication-footer .subscribe-row .button{width:100%;min-height:46px}
+ .publication-footer .subscribe-form small{font-size:11px;margin-top:8px}
+ .publication-footer .footer-bottom{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;text-align:left;padding-top:16px}
+ .publication-footer .footer-bottom>a{min-height:44px;width:fit-content}
+}
+@media(max-width:360px){
+ .publication-footer .footer-newsletter{padding:15px 12px}
+ .publication-footer .footer-link-grid{column-gap:8px}
+}

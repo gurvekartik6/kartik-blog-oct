@@ -67,6 +67,16 @@ try{
     await page.setViewportSize({width,height:900});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     await overflow(route+' '+theme+' '+width);
+    if(route==='/'){
+     const footer=await page.locator('.publication-footer').evaluate(el=>{
+      const box=el.getBoundingClientRect(),input=el.querySelector('#subscriber-email'),button=el.querySelector('.subscribe-row button');
+      const a=input.getBoundingClientRect(),b=button.getBoundingClientRect(),logo=el.querySelector('.site-logo');
+      return {footerFits:el.scrollWidth<=el.clientWidth+2,formFits:a.left>=box.left&&b.right<=box.right+2,stacked:b.top>=a.bottom-1,fullWidth:Math.abs(a.width-b.width)<=2,touchSize:b.height>=44,logoLoaded:logo?.complete&&logo.naturalWidth>0};
+     });
+     assert.ok(footer.footerFits&&footer.formFits,'Footer overflow at '+theme+' '+width);
+     assert.ok(footer.touchSize,'Newsletter button touch target at '+theme+' '+width);
+     if(width<=640)assert.ok(footer.stacked&&footer.fullWidth,'Mobile newsletter form must stack at '+width);
+    }
    }
   }
   if(route==='/'||route==='/contact')await accessibility(route);
