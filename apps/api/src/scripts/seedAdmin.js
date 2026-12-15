@@ -1,5 +1,4 @@
 
-import dns from 'node:dns';
 import bcrypt from 'bcryptjs';
 
 import {
@@ -9,9 +8,6 @@ import {
 
 import { env } from '../config/env.js';
 import { User } from '../models/index.js';
-
-// Apply DNS settings before opening the MongoDB connection.
-dns.setServers(['8.8.8.8', '8.8.4.4']);
 
 async function seedAdmin() {
   try {

@@ -7,7 +7,7 @@ const PublicLayout=lazy(()=>import('./layouts/PublicLayout.jsx'));
 export default function App(){
  const location=useLocation();
  useEffect(()=>{if(!location.hash)window.scrollTo({top:0,behavior:'auto'})},[location.pathname,location.hash]);
- return <ErrorBoundary key={location.pathname}><Suspense fallback={<PublicDataStatus/>}><Routes>
+ return <ErrorBoundary resetKey={location.pathname}><Suspense fallback={<PublicDataStatus/>}><Routes>
  <Route path="/admin/*" element={<div className="app-shell admin-route"><Admin/></div>}/>
  <Route path="*" element={<PublicLayout/>}/>
  </Routes></Suspense></ErrorBoundary>;

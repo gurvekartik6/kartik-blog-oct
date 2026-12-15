@@ -1,0 +1,11 @@
+# Architecture and reliability work
+
+The public/admin layout separation, public route lazy loading, extracted admin workspaces, shared query hook and error boundary preserve the blog identity. New spacing and accessibility rules improve mobile controls, dialogs and overflow. Existing CSS layers were not completely removed, and the rich-text editor and newsletter composer still need finer chunk splitting.
+
+The API now validates supported site settings, projects public article fields explicitly, separates content and admin-list routes, uses grouped cache invalidation, bounds the MongoDB connection pool and serializes assistant requests per existing visitor session on the current single API instance. Multiple-instance/distributed quota locking and a full controller/service/repository migration remain follow-ups. The new signed Resend endpoint uses raw-body HMAC verification, a five-minute timestamp window, and correlates delivery outcomes by provider ID. Set RESEND_WEBHOOK_SECRET in Render and register https://kartik-blog-oct.onrender.com/api/webhooks/resend with the relevant email events. Unmatched events are not stored for delayed reconciliation; provider reporting remains available. The endpoint does not send email. Free hosting still cannot guarantee exact scheduled send times.
+
+Encrypted backups are supported by the age-based backup script and documented restore drill; no backup keys, storage, schedule or production restore have been provisioned. See backup-recovery.md.
+
+Browser CI uses a disposable MongoDB and synthetic administrator credentials, never production data or email sending. It covers login/logout, public field projections, settings validation, editor draft recovery, mobile navigation, seven public routes at six widths in both themes, selected axe checks and navigation timings. Its results must be reviewed; source changes alone are not proof that all browser checks pass. Production smoke remains read-only and can run before a new deployment is live.
+
+The outstanding dependency audit must be remediated with a tested, lockfile-consistent upgrade. No dependency version, production credential or existing newsletter record was changed. Full authenticated production testing, live email delivery, signed provider event reception, measured real-user performance and backup restoration are not verified.

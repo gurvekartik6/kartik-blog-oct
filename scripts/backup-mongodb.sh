@@ -12,8 +12,9 @@ target="$BACKUP_DIR/blog-$(date -u +%Y%m%dT%H%M%SZ).archive.gz.age"
 temporary=$(mktemp "$BACKUP_DIR/.backup.XXXXXXXX")
 trap 'rm -f "$config" "$temporary"' EXIT
 python3 -c 'import os,json,sys; json.dump({"uri":os.environ["MONGODB_URI"]},open(sys.argv[1],"w"))' "$config"
-mongodump --config="$config" --archive --gzip | age -R "$AGE_RECIPIENTS_FILE" -o "$temporary"
+mongodump --config="$config" --archive --gzip | age -R "$AGE_RECIPIENTS_FILE" > "$temporary"
 test -s "$temporary"
 chmod 600 "$temporary"
-mv -n "$temporary" "$target"
+test ! -e "$target" || { echo "Backup destination already exists." >&2; exit 1; }
+mv "$temporary" "$target"
 printf 'Encrypted backup created: %s\n' "$target"
