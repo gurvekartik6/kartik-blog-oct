@@ -84,6 +84,11 @@ const settingsSchema = new Schema({
 const campaignSchema = new Schema({
   post: { type: Schema.Types.ObjectId, ref: 'Post', required: true },
   idempotencyKey: { type: String, required: true, unique: true },
+  mode: { type: String, enum: ['legacy','manual'], default: 'legacy' },
+  snapshotReady: { type: Boolean, default: false },
+  subject: String,
+  excerpt: String,
+  articleSlug: String,
   status: { type: String, enum: ['queued', 'processing', 'completed', 'failed'], default: 'queued', index: true },
   recipientCount: { type: Number, default: 0 },
   sentCount: { type: Number, default: 0 },
@@ -138,9 +143,10 @@ const newsletterDeliverySchema = new Schema({
   campaign: { type: Schema.Types.ObjectId, ref: 'NewsletterCampaign', required: true, index: true },
   subscriber: { type: Schema.Types.ObjectId, ref: 'Subscriber', required: true, index: true },
   email: { type: String, required: true, lowercase: true },
-  status: { type: String, enum: ['queued', 'sent', 'failed', 'suppressed'], default: 'queued', index: true },
+  status: { type: String, enum: ['queued', 'sending', 'sent', 'failed', 'suppressed', 'uncertain'], default: 'queued', index: true },
   providerMessageId: String,
   attempts: { type: Number, default: 0 },
+  claimedAt: Date,
   lastError: { type: String, default: '' },
   sentAt: Date
 }, options);

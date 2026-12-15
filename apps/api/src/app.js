@@ -27,6 +27,7 @@ import { loginSchema, postSchema, commentSchema, subscribeSchema, contactSchema,
 import { createOpaqueToken, hashToken, visitorHash, unsubscribeTokenForEmail } from './services/tokens.js';
 import { sendEmail, escapeHtml } from './services/email.js';
 import { newsletterQueue } from './services/queue.js';
+import {registerManualNewsletter} from './services/manual-newsletter.js';
 
 export const app = express();
 app.disable('x-powered-by');
@@ -128,26 +129,6 @@ function sanitizeContent(content) {
     allowedSchemes: ['http','https','mailto'],
     transformTags: { a: sanitizeHtml.simpleTransform('a', { rel: 'noopener noreferrer', target: '_blank' }) }
   });
-}
-async function queuePublication(post) {
-  if (!env.NEWSLETTER_QUEUE_ENABLED) return null;
-  const key = `post:${post._id}:publication:${post.publishedAt?.toISOString() || post.updatedAt.toISOString()}`;
-  let campaign;
-  try {
-    campaign = await NewsletterCampaign.create({ post: post._id, idempotencyKey: key, status: 'queued' });
-  } catch (error) {
-    if (error.code === 11000) return null;
-    throw error;
-  }
-  try {
-    // BullMQ reserves ':' in custom job IDs; keep it only in the database idempotency key.
-    await newsletterQueue.add('announce-post', { campaignId: String(campaign._id), postId: String(post._id) }, { jobId: key.replace(/:/g, '-') });
-    return campaign;
-  } catch (error) {
-    campaign.status = 'failed';
-    await campaign.save().catch(() => {});
-    throw error;
-  }
 }
 function publicPost(post) {
   const obj = post.toObject ? post.toObject() : post;
@@ -559,11 +540,7 @@ app.post('/api/admin/posts', requireAdmin, writeLimiter, validate(postSchema), a
     const post = await Post.create(data);
     await PostRevision.create({ post: post._id, snapshot: post.toObject(), createdBy: req.session.user.id });
     await audit(req, 'post.create', 'Post', post._id);
-    let newsletterQueued = null;
-    if (post.status === 'published') {
-      try { await queuePublication(post); }
-      catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
-    }
+    const newsletterQueued = null; // Explicit broadcast only.
     // The maintenance service indexes published articles with durable retry state.
     res.status(201).json({ post, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
@@ -579,11 +556,7 @@ app.put('/api/admin/posts/:id', requireAdmin, writeLimiter, validate(postSchema)
     await existing.save();
     await PostRevision.create({ post: existing._id, snapshot: existing.toObject(), createdBy: req.session.user.id });
     await audit(req, 'post.update', 'Post', existing._id);
-    let newsletterQueued = null;
-    if (newlyPublished) {
-      try { await queuePublication(existing); }
-      catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
-    }
+    const newsletterQueued = null; // Explicit broadcast only.
     if(existing.status==='published') await Post.updateOne({_id:existing._id},{$unset:{embeddingVersion:1,embeddingNextAttempt:1},$set:{embeddingAttempts:0}});
     res.json({ post: existing, newlyPublished, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
@@ -705,6 +678,7 @@ app.delete('/api/admin/media/:id', requireAdmin, async (req, res, next) => {
 app.get('/api/admin/contact-messages', requireAdmin, async (req, res, next) => {
   try { res.json({ items: await ContactMessage.find().sort({ createdAt: -1 }).limit(500).lean() }); } catch (e) { next(e); }
 });
+registerManualNewsletter(app,requireAdmin,audit);
 app.get('/api/admin/campaigns', requireAdmin, async (req, res, next) => {
   try { res.json({ items: await NewsletterCampaign.find().populate('post', 'title slug').sort({ createdAt: -1 }).limit(200).lean() }); } catch (e) { next(e); }
 });
@@ -714,6 +688,7 @@ app.post('/api/admin/campaigns/:id/retry', requireAdmin, writeLimiter, async (re
     if (!env.NEWSLETTER_QUEUE_ENABLED) return res.status(503).json({ error: 'Newsletter delivery is disabled until Redis is enabled.' });
     const campaign = await NewsletterCampaign.findById(req.params.id);
     if (!campaign) return res.status(404).json({ error: 'Campaign not found.' });
+    if(campaign.mode==='manual')return res.status(409).json({error:'Review unconfirmed manual deliveries before sending again.'});
     if (campaign.status !== 'failed') return res.status(409).json({ error: 'Only failed campaigns can be retried.' });
     const post = await Post.findById(campaign.post);
     if (!post || post.status !== 'published' || !post.publishedAt || post.publishedAt > new Date()) {
