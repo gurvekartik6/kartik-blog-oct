@@ -3,7 +3,7 @@ const cache = new Map();
 const CACHE_TTL = 30000;
 export async function apiRequest(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
-  const cacheable = method === 'GET' && /^\/api\/(site$|pages\/|posts\?|categories$)/.test(path);
+  const cacheable = method === 'GET' && /^\/api\/(site$|pages\/|posts\?|categories$|series(?:\/|$))/.test(path);
   const saved = cache.get(path);
   if (cacheable && saved && saved.expires > Date.now() && !options.signal?.aborted) return saved.data;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -23,7 +23,7 @@ export async function apiRequest(path, options = {}) {
       if (!response.ok) { const error = new Error(data?.error || 'Request failed ('+response.status+')');error.status=response.status;throw error; }
       if (response.status !== 204 && data === null) throw new Error('Server returned an invalid response.');
       if (cacheable) { if(cache.size >= 100) cache.delete(cache.keys().next().value); cache.set(path,{data,expires:Date.now()+CACHE_TTL}); }
-      if (method !== 'GET') cache.clear();
+      if (method !== 'GET' && /^\/api\/admin(?:\/|$)/.test(path)) cache.clear();
       return data;
     } catch(error) {
       if (options.signal?.aborted) throw error;

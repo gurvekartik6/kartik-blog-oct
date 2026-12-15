@@ -15,17 +15,22 @@ export default function ArticleTools({post}) {
     const frames=[];
     for(const pre of article.querySelectorAll('pre')){
       if(pre.parentElement?.classList.contains('code-frame'))continue;
-      const code=pre.querySelector('code');const frame=document.createElement('div');frame.className='code-frame';const bar=document.createElement('div');bar.className='code-frame-bar';const label=document.createElement('span');label.textContent=(code?.className||'').match(/(?:^|\\s)language-([a-z0-9_+-]+)/i)?.[1]||'Code example';const button=document.createElement('button');button.type='button';button.textContent='Copy code';button.setAttribute('aria-label','Copy code example');const copy=async()=>{try{await navigator.clipboard.writeText(code?.textContent||pre.textContent||'');button.textContent='Copied';}catch{button.textContent='Copy unavailable';}};button.addEventListener('click',copy);bar.append(label,button);pre.before(frame);frame.append(bar,pre);frames.push({frame,pre,button,copy});
+      const code=pre.querySelector('code');const frame=document.createElement('div');frame.className='code-frame';const bar=document.createElement('div');bar.className='code-frame-bar';const label=document.createElement('span');label.textContent=(code?.className||'').match(/(?:^|\s)language-([a-z0-9_+-]+)/i)?.[1]||'Code example';const button=document.createElement('button');button.type='button';button.textContent='Copy code';button.setAttribute('aria-label','Copy code example');const copy=async()=>{try{await navigator.clipboard.writeText(code?.textContent||pre.textContent||'');button.textContent='Copied';}catch{button.textContent='Copy unavailable';}};button.addEventListener('click',copy);bar.append(label,button);pre.before(frame);frame.append(bar,pre);frames.push({frame,pre,button,copy});
     }
+    let pending=0;
     function update() {
+      if(pending)return;
+      pending=requestAnimationFrame(()=>{
+      pending=0;
       const rect = article.getBoundingClientRect();
       const length = Math.max(1, rect.height);
       setProgress(Math.max(0,Math.min(100,(window.innerHeight-rect.top)/length*100)));
+      });
     }
     update();
     window.addEventListener('scroll',update,{passive:true});
     window.addEventListener('resize',update);
-    return () => {window.removeEventListener('scroll',update);window.removeEventListener('resize',update);for(const {frame,pre,button,copy} of frames){button.removeEventListener('click',copy);if(frame.isConnected)frame.replaceWith(pre);}};
+    return () => {if(pending)cancelAnimationFrame(pending);window.removeEventListener('scroll',update);window.removeEventListener('resize',update);for(const {frame,pre,button,copy} of frames){button.removeEventListener('click',copy);if(frame.isConnected)frame.replaceWith(pre);}};
   },[post.content]);
   async function share() {
     try {

@@ -24,6 +24,7 @@ export function classifyGeminiFailure(status,payload){
 }
 export async function requestGemini({model,apiKey,body,streaming=false,signal,fetchImpl=fetch,retryDelayMs=500}){
   const normalized=normalizeGeminiModel(model);
+  const requestBody=normalized==='gemini-3.8-flash'?{...body,generationConfig:{...body.generationConfig,thinkingConfig:{thinkingLevel:'LOW'}}}:body;
   const method=streaming?'streamGenerateContent?alt=sse':'generateContent';
   const url='https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(normalized)+':'+method;
   const deadline=AbortSignal.timeout(45000);
@@ -31,20 +32,21 @@ export async function requestGemini({model,apiKey,body,streaming=false,signal,fe
   for(let attempt=0;attempt<2;attempt++){
     let response;
     try{
-      response=await fetchImpl(url,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify(body),signal:requestSignal});
+      response=await fetchImpl(url,{method:'POST',headers:{'content-type':'application/json','x-goog-api-key':apiKey},body:JSON.stringify(requestBody),signal:requestSignal});
     }catch(error){
       if(requestSignal.aborted){
         if(signal?.aborted)throw error;
         throw new GeminiProviderError(504,'AI_PROVIDER_TIMEOUT','The AI service took too long to respond. Please try again.');
       }
-      if(attempt===0){await delay(retryDelayMs,undefined,{signal:requestSignal});continue;}
+      if(attempt===0){await delay(retryDelayMs,undefined,{signal:requestSignal}).catch(()=>{});if(!requestSignal.aborted)continue;throw new GeminiProviderError(504,'AI_PROVIDER_TIMEOUT','The AI service took too long to respond. Please try again.');}
       throw new GeminiProviderError(503,'AI_PROVIDER_NETWORK','The AI service could not be reached. Please try again shortly.');
     }
     if(response.ok)return response;
     const payload=await response.json().catch(()=>null);
     const failure=classifyGeminiFailure(response.status,payload);
     if(attempt===0&&[500,502,503,504].includes(response.status)&&!requestSignal.aborted){
-      await delay(retryDelayMs,undefined,{signal:requestSignal});
+      await delay(retryDelayMs,undefined,{signal:requestSignal}).catch(()=>{});
+      if(requestSignal.aborted)throw new GeminiProviderError(504,'AI_PROVIDER_TIMEOUT','The AI service took too long to respond. Please try again.');
       continue;
     }
     throw failure;

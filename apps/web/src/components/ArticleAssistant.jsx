@@ -21,7 +21,7 @@ export default function ArticleAssistant({slug,seriesSlug}){
   function create(){if(busy||chats.length>=8)return;const next=initial();setChats(all=>[...all,next]);setActive(next.id);setError('');}
   function remove(){if(busy)return;const remaining=chats.filter(c=>c.id!==chat.id);if(!remaining.length)remaining.push(initial());setChats(remaining);setActive(remaining[0].id);setError('');}
   async function send(question,history){
-    if(busy||used>=5||!question.trim())return;
+    if(busy||abort.current||used>=5||!question.trim())return;
     const id=chat.id;const controller=new AbortController();abort.current=controller;
     const messages=[...history,{role:'user',text:question}].slice(-20);
     update(id,c=>({...c,name:c.name==='New conversation'?question.slice(0,48):c.name,messages}));
@@ -29,7 +29,7 @@ export default function ArticleAssistant({slug,seriesSlug}){
     let answer='';
     try{
       const result=await streamAssistant({prompt:question,postSlug:slug,seriesSlug,history:history.slice(-8).map(m=>({role:m.role,text:m.text.slice(0,4000)}))},delta=>{answer+=delta;update(id,c=>({...c,messages:[...messages,{role:'assistant',text:answer.slice(0,16000)}]}));},controller.signal);
-      setUsed(result.promptsUsed);
+      if(Number.isInteger(result.promptsUsed))setUsed(result.promptsUsed);
     }catch(e){setError(e.name==='AbortError'?'Generation stopped.':e.message);if(Number.isInteger(e.promptsUsed))setUsed(e.promptsUsed);}
     finally{setBusy(false);abort.current=null;apiRequest('/api/assistant/session').then(d=>setUsed(d.promptsUsed||0)).catch(()=>{});}
   }
