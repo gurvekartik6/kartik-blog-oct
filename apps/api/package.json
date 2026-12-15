@@ -6,10 +6,12 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
-    "lint": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/db.js && node --check src/middleware/auth.js && node --check src/middleware/validate.js && node --check src/models/index.js && node --check src/schemas.js && node --check src/scripts/seedAdmin.js && node --check src/services/email.js && node --check src/services/queue.js && node --check src/services/tokens.js && node --check src/services/tokens.test.js && node --check src/app.test.js && node --check src/schemas.test.js",
+    "lint": "node --check src/server.js && node --check src/app.js && node --check src/config/env.js && node --check src/db.js && node --check src/middleware/auth.js && node --check src/middleware/validate.js && node --check src/models/index.js && node --check src/schemas.js && node --check src/scripts/seedAdmin.js && node --check src/services/email.js && node --check src/services/queue.js && node --check src/services/tokens.js && node --check src/services/tokens.test.js && node --check src/app.test.js && node --check src/schemas.test.js && node --check src/services/gemini-request.js && node --check src/services/gemini-request.test.js",
     "test": "node --test",
     "seed:admin": "node src/scripts/seedAdmin.js",
-    "reindex-ai": "node src/scripts/reindexAi.js"
+    "reindex-ai": "node src/scripts/reindexAi.js",
+    "predev": "npm run lint",
+    "prestart": "npm run lint"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

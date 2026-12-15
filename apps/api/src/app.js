@@ -395,7 +395,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       if(client.signal.aborted||res.destroyed)return;
       if(error instanceof GeminiProviderError){
         void recordUsage(null,Date.now()-started,'failed');
-        console.warn('assistant.provider_failed',{code:error.code,upstreamStatus:error.upstreamStatus||null,providerStatus:error.providerStatus||null,model:env.GEMINI_MODEL.replace(/^models\\//,'').trim().slice(0,100),elapsedMs:Date.now()-started});
+        console.warn('assistant.provider_failed',{code:error.code,upstreamStatus:error.upstreamStatus||null,providerStatus:error.providerStatus||null,model:error.code==='AI_MODEL_CONFIG'?'invalid':normalizeGeminiModel(env.GEMINI_MODEL),elapsedMs:Date.now()-started});
         if(error.code==='AI_RATE_LIMITED')res.set('Retry-After','60');
         return res.status(error.status).json({error:error.message,code:error.code});
       }
