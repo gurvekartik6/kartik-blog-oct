@@ -1,3 +1,4 @@
+import BrandLogo from '../../components/BrandLogo.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -30,7 +31,7 @@ export function Login({ onLogin }) {
   }
   return <div className="admin-login-wrap"><form className="admin-login" onSubmit={submit}>
     <Link to="/" className="admin-back"><ArrowLeft size={15}/> Back to website</Link>
-    <div className="admin-login-mark">kg.</div><span className="eyebrow">PRIVATE WORKSPACE</span>
+    <BrandLogo className="admin-login-mark" alt="Kartik Gurve logo"/><span className="eyebrow">PRIVATE WORKSPACE</span>
     <h1>Welcome <em>back.</em></h1><p>Sign in to manage your writing and website.</p>
     <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e=>setEmail(e.target.value)}/></label>
     <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e=>setPassword(e.target.value)}/></label>

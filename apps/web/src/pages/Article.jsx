@@ -1,3 +1,4 @@
+import BrandLogo from '../components/BrandLogo.jsx';
 import {useEffect,useState} from 'react';
 import {Link,useParams} from 'react-router-dom';
 import {ArrowRight,Heart} from 'lucide-react';
@@ -106,7 +107,7 @@ export default function Article ({ posts }) {
           {post.category || 'DEVELOPER BLOG'} · {post.readTime || 5} MIN READ
         </span>
         <h1>{post.title}</h1>
-        <p>{post.excerpt}</p><div className='article-byline'><span className='author-mark'>KG</span><div><strong>Kartik Gurve</strong><small>{post.publishedAt?new Date(post.publishedAt).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}):''} · {post.difficulty||'Technical article'}</small></div></div>
+        <p>{post.excerpt}</p><div className='article-byline'><BrandLogo className='author-mark'/><div><strong>Kartik Gurve</strong><small>{post.publishedAt?new Date(post.publishedAt).toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'}):''} · {post.difficulty||'Technical article'}</small></div></div>
       </div>
       {post.coverImage && (
         <img

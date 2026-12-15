@@ -1,3 +1,4 @@
+import BrandLogo from './BrandLogo.jsx';
 import {Link} from 'react-router-dom';
 import {ArrowRight,ArrowUpRight,BookOpen,Braces,BrainCircuit,Cloud,Code2,Cpu,Database,Layers,Network,Server,Terminal} from 'lucide-react';
 import {responsiveImage} from '../lib/images.js';
@@ -16,11 +17,11 @@ const topics={
  'devops':{label:'Infrastructure',mark:'DO',icon:Cloud,tone:'sky'},
  'system-design':{label:'Architecture',mark:'SD',icon:Database,tone:'green'}
 };
-const fallback={label:'Engineering',mark:'KG',icon:BookOpen,tone:'green'};
+const fallback={label:'Engineering',mark:'DEV',icon:BookOpen,tone:'green'};
 export const topicFor=slug=>topics[slug]||fallback;
 export function TopicIcon({slug}){const t=topicFor(slug),Icon=t.icon;return <span className={'topic-icon tone-'+t.tone} aria-hidden="true"><Icon size={24} strokeWidth={1.7}/></span>}
 export function SectionHeading({eyebrow,title,link,to='/blog',description}){return <div className="section-heading publication-section-heading"><div><span className="eyebrow">{eyebrow}</span><h2>{title}</h2>{description&&<p>{description}</p>}</div>{link&&<Link className="text-link" to={to}>{link}<ArrowUpRight size={17}/></Link>}</div>}
 export function PostCard({post}){const t=topicFor(post.seriesSlug);return <article className="post-card publication-post">
- {post.coverImage?<Link className="publication-cover" to={'/blog/'+post.slug} aria-label={'Read '+post.title}><img {...responsiveImage(post.coverImage)} alt={post.coverAlt||''} loading="lazy" decoding="async"/></Link>:<div className={'publication-post-art tone-'+t.tone}><TopicIcon slug={post.seriesSlug}/><span>{t.mark}<small>{post.seriesOrder?'PART '+String(post.seriesOrder).padStart(2,'0'):'ARTICLE'}</small></span><span className="post-art-pattern" aria-hidden="true">+</span></div>}
+ {post.coverImage?<Link className="publication-cover" to={'/blog/'+post.slug} aria-label={'Read '+post.title}><img {...responsiveImage(post.coverImage)} alt={post.coverAlt||''} loading="lazy" decoding="async"/></Link>:<div className={'publication-post-art tone-'+t.tone}><TopicIcon slug={post.seriesSlug}/><span>{t===fallback?<BrandLogo className="article-art-logo"/>:t.mark}<small>{post.seriesOrder?'PART '+String(post.seriesOrder).padStart(2,'0'):'ARTICLE'}</small></span><span className="post-art-pattern" aria-hidden="true">+</span></div>}
  <div className="post-card-copy"><div className="post-meta"><span>{post.category||t.label}</span><span>{post.readTime||5} min read</span></div><h3><Link to={'/blog/'+post.slug}>{post.title}</Link></h3><p>{post.excerpt||''}</p><div className="publication-card-bottom"><span className="level-label">{post.difficulty||'Article'}</span><Link className="read-link" to={'/blog/'+post.slug} aria-label={'Read '+post.title}>Read article <ArrowUpRight size={16}/></Link></div></div></article>}
 export function SeriesCard({item}){const t=topicFor(item.slug),count=Number(item.publishedArticles)||0;return <Link className="series-card publication-series-card journal-series-card" to={'/series/'+item.slug}><div className="series-card-top"><TopicIcon slug={item.slug}/><span className="series-category">{t.label}</span><ArrowUpRight size={19} className="series-arrow"/></div><h3>{item.title}</h3><p>{seriesDescription(item)}</p><div className="journal-series-meta"><span>{count} {count===1?'article':'articles'}</span><span>Read series <ArrowRight size={15}/></span></div></Link>}
