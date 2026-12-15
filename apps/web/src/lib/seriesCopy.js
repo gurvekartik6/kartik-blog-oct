@@ -12,4 +12,4 @@ const descriptions={
  'devops':'Containers, Kubernetes, CI/CD, cloud infrastructure and operational tooling.',
  'system-design':'Architecture, scalability, reliability and engineering trade-offs.'
 };
-export function seriesDescription(series){return descriptions[series?.slug]||'Related technical articles and implementation notes on '+(series?.title||'this topic')+'.';}
+export function seriesDescription(series){return series?.publicDescription||descriptions[series?.slug]||'Related technical articles and implementation notes on '+(series?.title||'this topic')+'.';}

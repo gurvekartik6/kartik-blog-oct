@@ -10,11 +10,13 @@ import { useTheme } from './theme/ThemeProvider.jsx';
 import RichTextEditor from './components/RichTextEditor.jsx';
 import OperationsPanel from './components/OperationsPanel.jsx';
 import NewsletterPanel from './components/NewsletterPanel.jsx';
+import {SeriesWorkspace,HealthWorkspace,InboxWorkspace,VisualSettings} from './components/AdminWorkspaces.jsx';
+import {useEditorDraft,RevisionPicker} from './components/EditorRecovery.jsx';
 
 const navItems = [
-  ['overview','Overview',LayoutDashboard],['posts','Posts',FileText],['comments','Comments',MessageSquare],
+  ['overview','Overview',LayoutDashboard],['posts','Posts',FileText],['series','Article series',FileText],['comments','Comments',MessageSquare],
   ['subscribers','Subscribers',Users],['pages','Pages & sections',Settings],['media','Media library',ImageIcon],
-  ['newsletter','Newsletter',Mail],['messages','Contact messages',Mail],['settings','Site settings',Activity],['operations','Security & operations',ShieldCheck]
+  ['newsletter','Newsletter',Mail],['messages','Contact messages',Mail],['settings','Site settings',Activity],['operations','Security & operations',ShieldCheck],['health','Health & SEO',Activity]
 ];
 
 function Notice({ notice, clear }) {
@@ -116,13 +118,14 @@ function Posts({ notify, editPost }) {
   </div>;
 }
 
-function PostEditor({ post, close, notify, refresh }) {
+function PostEditor({ post, close, notify, refresh, userId }) {
   const initial = post || { title:'',slug:'',excerpt:'',content:'<p></p>',coverImage:'',coverAlt:'',category:'Developer Blog',tags:[],status:'draft',scheduledAt:'',readTime:5,seo:{title:'',description:''} };
   const [form,setForm] = useState(initial);
   const [saving,setSaving] = useState(false);
   const [tab,setTab] = useState('content');
-  const update=(key,value)=>setForm(f=>({...f,[key]:value}));
-  useEffect(()=>{setForm(post || { title:'',slug:'',excerpt:'',content:'<p></p>',coverImage:'',coverAlt:'',category:'Developer Blog',tags:[],status:'draft',readTime:5,seo:{title:'',description:''} })},[post]);
+  const recovery=useEditorDraft(userId,post?._id,form,setForm);
+  const update=(key,value)=>{recovery.markDirty();setForm(f=>({...f,[key]:value}))};
+  const closeEditor=()=>{recovery.flush();close()};
   function makeSlug(value){return value.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}
   async function save(status=form.status) {
     if(!form.title.trim()) return notify('A title is required.','error');
@@ -130,7 +133,7 @@ function PostEditor({ post, close, notify, refresh }) {
     setSaving(true);
     try {
       const r=await apiRequest(post?`/api/admin/posts/${post._id}`:'/api/admin/posts',{method:post?'PUT':'POST',body:JSON.stringify(payload)});
-      setForm(r.post); notify(status==='published' ? (r.newsletterQueued === false ? 'Post published, but newsletter queueing failed. Check Redis and retry the campaign.' : r.newsletterQueued === true ? 'Post published successfully; newsletter announcement queued.' : post ? 'Post updated.' : 'Post published successfully.') : 'Draft saved successfully.'); refresh(); close();
+      recovery.clear(); setForm(r.post); notify(status==='published' ? (r.newsletterQueued === false ? 'Post published, but newsletter queueing failed. Check Redis and retry the campaign.' : r.newsletterQueued === true ? 'Post published successfully; newsletter announcement queued.' : post ? 'Post updated.' : 'Post published successfully.') : 'Draft saved successfully.'); refresh(); close();
     }catch(e){notify(e.message,'error')}finally{setSaving(false)}
   }
   async function uploadCover(e) {
@@ -141,8 +144,8 @@ function PostEditor({ post, close, notify, refresh }) {
     e.target.value='';
   }
   return <div className="editor-overlay"><div className="post-editor-modal">
-    <div className="post-editor-top"><div><span className="eyebrow">{post?'EDIT STORY':'NEW STORY'}</span><h2>{post?'Refine your story':'A new page begins.'}</h2></div><button className="icon-button" onClick={close} aria-label="Close editor"><X/></button></div>
-    <div className="editor-modal-body"><div className="editor-tabs"><button className={tab==='content'?'active':''} onClick={()=>setTab('content')}>Content</button><button className={tab==='details'?'active':''} onClick={()=>setTab('details')}>Details & SEO</button></div>
+    <div className="post-editor-top"><div><span className="eyebrow">{post?'EDIT STORY':'NEW STORY'}</span><h2>{post?'Refine your story':'A new page begins.'}</h2></div><button className="icon-button" onClick={closeEditor} aria-label="Close editor"><X/></button></div>
+    <div className="editor-modal-body">{recovery.saved&&<div className="draft-recovery"><span>Unsaved local draft available.</span><button onClick={recovery.restore}>Restore draft</button><button onClick={recovery.discard}>Discard</button></div>}<p className="editor-autosave" role="status">{recovery.status||'Unsaved edits are saved on this browser, not on the server.'}</p>{post&&<RevisionPicker post={post} apply={snapshot=>{recovery.markDirty();setForm(current=>({...current,...snapshot}))}}/>}<div className="editor-tabs"><button className={tab==='content'?'active':''} onClick={()=>setTab('content')}>Content</button><button className={tab==='details'?'active':''} onClick={()=>setTab('details')}>Details & SEO</button></div>
     {tab==='content'?<div className="editor-fields">
       <label>Article title<input value={form.title} onChange={e=>{update('title',e.target.value);if(!post)update('slug',makeSlug(e.target.value))}} maxLength={180} placeholder="Give this story a title"/></label>
       <label>Short excerpt<textarea rows="2" value={form.excerpt} onChange={e=>update('excerpt',e.target.value)} maxLength={500} placeholder="A concise introduction to the story"/></label>
@@ -159,7 +162,7 @@ function PostEditor({ post, close, notify, refresh }) {
       <label className="editor-checkbox"><input type="checkbox" checked={form.status==='published'} onChange={e=>update('status',e.target.checked?'published':'draft')}/> Published</label>
       <label>Schedule publication<input type="datetime-local" value={form.scheduledAt ? String(form.scheduledAt).slice(0, 16) : ''} onChange={e=>update('scheduledAt', e.target.value || null)} /><small>Leave empty to publish immediately or keep as a draft.</small></label>
     </div>}
-    </div><div className="post-editor-bottom"><button className="button button-quiet" onClick={close}>Cancel</button><div><button className="button button-quiet" disabled={saving} onClick={()=>save('draft')}><Save size={15}/> Save draft</button><button className="button button-dark" disabled={saving} onClick={()=>save('published')}>{saving?'Saving…':'Publish'} <ArrowLeft className="publish-arrow" size={15}/></button></div></div>
+    </div><div className="post-editor-bottom"><button className="button button-quiet" onClick={closeEditor}>Close editor</button><div><button className="button button-quiet" disabled={saving} onClick={()=>save('draft')}><Save size={15}/> Save draft</button><button className="button button-dark" disabled={saving} onClick={()=>save('published')}>{saving?'Saving…':'Publish'} <ArrowLeft className="publish-arrow" size={15}/></button></div></div>
   </div></div>;
 }
 
@@ -200,22 +203,6 @@ function Media({ notify }) {
   return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">ASSET LIBRARY</span><h1>Media</h1><p>Upload images, copy their URL, and reuse them in stories and pages.</p></div><label className="button button-dark media-upload-button"><UploadCloud size={16}/>{busy?'Uploading…':'Upload images'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple disabled={busy} onChange={upload}/></label></div>{loading?<div className="admin-loading">Loading media…</div>:!items.length?<Empty title="Your library is empty" detail="Upload a cover image or other visual asset to get started."/>:<div className="media-grid">{items.map(m=><article className="media-card" key={m._id}><img src={m.url} alt={m.alt||m.originalName}/><div><b title={m.originalName}>{m.originalName}</b><small>{Math.ceil((m.size||0)/1024)} KB</small><div className="media-actions"><button onClick={()=>{navigator.clipboard?.writeText(m.url);notify('Image URL copied.')}}>Copy URL</button><button onClick={()=>remove(m)} aria-label="Delete media"><Trash2 size={14}/></button></div></div></article>)}</div>}</div>;
 }
 
-function Messages({ notify }) {
-  const [items,setItems]=useState([]);const [loading,setLoading]=useState(true);
-  const load=useCallback(async()=>{try{const r=await apiRequest('/api/admin/contact-messages');setItems(r.items||[])}catch(e){notify(e.message,'error')}finally{setLoading(false)}},[]);
-  useEffect(()=>{load()},[load]);
-  return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">INCOMING NOTES</span><h1>Contact messages</h1><p>Messages sent through the public contact form.</p></div></div>{loading?<p>Loading messages…</p>:!items.length?<Empty title="No messages yet" detail="New contact form submissions will appear here."/>:<div className="comment-admin-list">{items.map(m=><article className="comment-admin-card" key={m._id}><div className="comment-admin-top"><div><b>{m.subject||'No subject'}</b><small>{m.name} · {m.email} · {new Date(m.createdAt).toLocaleString()}</small></div><span className={`status-pill ${m.status}`}>{m.status}</span></div><p>{m.message}</p><a className="text-link" href={`mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent('Re: '+(m.subject||'your message'))}`}>Reply by email <ExternalLink size={14}/></a></article>)}</div>}</div>;
-}
-
-function SiteSettingsPanel({ notify }) {
-  const [form,setForm]=useState(null);const [saving,setSaving]=useState(false);const [navigationText,setNavigationText]=useState('[]');const [socialText,setSocialText]=useState('[]');
-  useEffect(()=>{apiRequest('/api/site').then(r=>{const settings=r.settings||{};setForm(settings);setNavigationText(JSON.stringify(settings.navigation||[],null,2));setSocialText(JSON.stringify(settings.socialLinks||[],null,2))}).catch(e=>notify(e.message,'error'))},[]);
-  async function save(){setSaving(true);try{let navigation,socialLinks;try{navigation=JSON.parse(navigationText);socialLinks=JSON.parse(socialText)}catch{throw new Error('Navigation links and social links must contain valid JSON.')}if(!Array.isArray(navigation)||!Array.isArray(socialLinks))throw new Error('Navigation links and social links must be JSON arrays.');const payload={...form,navigation,socialLinks};await apiRequest('/api/admin/settings',{method:'PUT',body:JSON.stringify(payload)});setForm(payload);setNavigationText(JSON.stringify(navigation,null,2));setSocialText(JSON.stringify(socialLinks,null,2));notify('Site settings saved.')}catch(e){notify(e.message,'error')}finally{setSaving(false)}}
-  if(!form)return <div className="admin-content"><p>Loading settings…</p></div>;
-  const field=(key,label,area=false)=><label key={key}>{label}{area?<textarea rows="3" value={form[key]||''} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))}/>:<input value={form[key]||''} onChange={e=>setForm(f=>({...f,[key]:e.target.value}))}/>}</label>;
-  return <div className="admin-content"><div className="admin-page-title"><div><span className="eyebrow">SITE-WIDE CONTROLS</span><h1>Site settings</h1><p>Manage your identity and the global content used across the website.</p></div><button className="button button-dark" onClick={save} disabled={saving}><Save size={16}/>{saving?'Saving…':'Save settings'}</button></div><section className="admin-panel settings-form">{field('siteName','Site name')}{field('tagline','Tagline')}{field('homeTitle','Homepage headline',true)}{field('homeSubtitle','Homepage description',true)}{field('heroImage','Homepage hero image URL')}{field('heroImageAlt','Homepage hero image alt text')}{field('introEyebrow','Intro section label')}{field('introText','Intro section text',true)}{field('postsEyebrow','Recent posts label')}{field('postsHeading','Recent posts heading')}{field('postsLinkText','Recent posts link text')}{field('journeyEyebrow','Journey section label')}{field('journeyHeading','Journey section heading',true)}{field('journeyDescription','Journey section description',true)}{field('journeyLinkText','Journey section link text')}{field('newsletterEyebrow','Newsletter label')}{field('newsletterHeading','Newsletter heading',true)}{field('newsletterDescription','Newsletter description',true)}{field('footerText','Footer text',true)}{field('contactEmail','Public contact email')}<label>Navigation links (JSON)<textarea rows="5" value={navigationText} onChange={e=>setNavigationText(e.target.value)}/><small>Use internal paths beginning with /, for example <code>{'[{"label":"Writing","href":"/blog"}]'}</code>.</small></label><label>Accent color<input type="color" value={form.theme?.accent||'#b6c8a8'} onChange={e=>setForm(f=>({...f,theme:{...(f.theme||{}),accent:e.target.value}}))}/></label><label>Social links (JSON)<textarea rows="5" value={socialText} onChange={e=>setSocialText(e.target.value)}/><small>Array of objects such as <code>{'[{"label":"GitHub","url":"https://github.com/your-profile"}]'}</code>.</small></label></section></div>;
-}
-
 export default function Admin() {
   const {theme,toggleTheme}=useTheme();
   const [user,setUser]=useState(null);const [checking,setChecking]=useState(true);const [section,setSection]=useState('overview');
@@ -233,7 +220,7 @@ export default function Admin() {
   if(!user)return <Login onLogin={login}/>;
   return <div className="admin-shell">
     {mobileNav&&<button className="admin-overlay-dismiss" aria-label="Close navigation" onClick={()=>setMobileNav(false)}/>}
-    <aside id="admin-navigation" className={`admin-sidebar ${mobileNav?'mobile-open':''}`}><Link to="/" className="admin-brand"><span className="brand-mark">kg.</span><span>Developer Blog<small>ADMIN WORKSPACE</small></span></Link><nav aria-label="Admin navigation">{[['Workspace',['overview','posts','pages','media']],['Readers',['newsletter','subscribers','comments','messages']],['Settings',['settings','operations']]].map(([group,keys])=><div className="admin-nav-group" key={group}><div className="admin-side-label">{group}</div>{keys.map(key=>{const [,label,Icon]=navItems.find(n=>n[0]===key);return <button key={key} aria-current={section===key?'page':undefined} className={section===key?'active':''} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span>{key==='comments'&&dashboard?.stats?.pendingComments>0&&<i>{dashboard.stats.pendingComments}</i>}</button>})}</div>)}</nav><div className="admin-sidebar-bottom"><div className="admin-user"><div className="admin-avatar">{user.email?.slice(0,1).toUpperCase()}</div><span><b>{user.email}</b><small>Administrator</small></span></div><button onClick={logout}><LogOut size={16}/> Sign out</button></div></aside>
+    <aside id="admin-navigation" className={`admin-sidebar ${mobileNav?'mobile-open':''}`}><Link to="/" className="admin-brand"><span className="brand-mark">kg.</span><span>Developer Blog<small>ADMIN WORKSPACE</small></span></Link><nav aria-label="Admin navigation">{[['Workspace',['overview','posts','series','pages','media']],['Readers',['newsletter','subscribers','comments','messages']],['Settings',['settings','health','operations']]].map(([group,keys])=><div className="admin-nav-group" key={group}><div className="admin-side-label">{group}</div>{keys.map(key=>{const [,label,Icon]=navItems.find(n=>n[0]===key);return <button key={key} aria-current={section===key?'page':undefined} className={section===key?'active':''} onClick={()=>go(key)}><Icon size={17}/><span>{label}</span>{key==='comments'&&dashboard?.stats?.pendingComments>0&&<i>{dashboard.stats.pendingComments}</i>}</button>})}</div>)}</nav><div className="admin-sidebar-bottom"><div className="admin-user"><div className="admin-avatar">{user.email?.slice(0,1).toUpperCase()}</div><span><b>{user.email}</b><small>Administrator</small></span></div><button onClick={logout}><LogOut size={16}/> Sign out</button></div></aside>
     <div className="admin-main"><header className="admin-topbar"><button className="admin-mobile-toggle" aria-label="Toggle administrator navigation" aria-expanded={mobileNav} aria-controls="admin-navigation" onClick={()=>setMobileNav(!mobileNav)}><ChevronDown size={18}/></button><div><span className="eyebrow">DEVELOPER BLOG / {title.toUpperCase()}</span></div><div className="admin-top-actions"><a href="/" target="_blank" rel="noreferrer"><ExternalLink size={15}/> View site</a><button className="icon-button" onClick={toggleTheme} aria-label="Toggle theme">{theme==='dark'?<Sun size={17}/>:<Moon size={17}/>}</button></div></header><Notice notice={notice} clear={()=>setNotice(null)}/>
       {section==='overview'&&<Overview data={dashboard} go={go}/>}
       {section==='posts'&&<Posts key={refreshKey} notify={notify} editPost={setEditingPost}/>}
@@ -242,10 +229,12 @@ export default function Admin() {
       {section==='pages'&&<Pages notify={notify}/>}
       {section==='media'&&<Media notify={notify}/>}
       {section==='newsletter'&&<NewsletterPanel notify={notify}/>}
-      {section==='messages'&&<Messages notify={notify}/>}
-      {section==='settings'&&<SiteSettingsPanel notify={notify}/>}
+      {section==='messages'&&<InboxWorkspace notify={notify} refresh={refresh}/>}
+      {section==='settings'&&<VisualSettings notify={notify}/>}
+      {section==='series'&&<SeriesWorkspace notify={notify}/>}
+      {section==='health'&&<HealthWorkspace/>}
       {section==='operations'&&<OperationsPanel notify={notify} onSignOut={()=>setUser(null)}/>}
     </div>
-    {editingPost!==undefined&&<PostEditor post={editingPost} close={()=>setEditingPost(undefined)} notify={notify} refresh={refresh}/>}
+    {editingPost!==undefined&&<PostEditor key={editingPost?._id||'new'} userId={user.id} post={editingPost} close={()=>setEditingPost(undefined)} notify={notify} refresh={refresh}/>}
   </div>;
 }
