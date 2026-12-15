@@ -1,9 +1,11 @@
 const API_BASE = import.meta.env.VITE_API_PROXY === 'true' && typeof window !== 'undefined' && window.location.hostname === 'www.kartik-gurve.blog' ? '/backend' : (import.meta.env.VITE_API_URL || (import.meta.env.DEV ? 'http://localhost:4000' : 'https://kartik-blog-oct.onrender.com')).replace(/\/+$/, '');
 const cache = new Map();
 const CACHE_TTL = 30000;
+let cacheVersion=0;
 export async function apiRequest(path, options = {}) {
   const method = (options.method || 'GET').toUpperCase();
   const cacheable = method === 'GET' && /^\/api\/(site$|pages\/|posts\?|categories$|series(?:\/|$))/.test(path);
+  const version=cacheVersion;
   const saved = cache.get(path);
   if (cacheable && saved && saved.expires > Date.now() && !options.signal?.aborted) return saved.data;
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -22,8 +24,8 @@ export async function apiRequest(path, options = {}) {
       const data = response.status === 204 ? null : await response.json().catch(() => null);
       if (!response.ok) { const error = new Error(data?.error || 'Request failed ('+response.status+')');error.status=response.status;throw error; }
       if (response.status !== 204 && data === null) throw new Error('Server returned an invalid response.');
-      if (cacheable) { if(cache.size >= 100) cache.delete(cache.keys().next().value); cache.set(path,{data,expires:Date.now()+CACHE_TTL}); }
-      if (method !== 'GET' && /^\/api\/admin(?:\/|$)/.test(path)) cache.clear();
+      if (cacheable&&version===cacheVersion) { if(cache.size >= 100) cache.delete(cache.keys().next().value); cache.set(path,{data,expires:Date.now()+CACHE_TTL}); }
+      if(method!=='GET'&&(/^\/api\/admin\/(?:posts|pages|series|settings)(?:\/|$)/.test(path)||/^\/api\/posts\/[^/]+\/like$/.test(path))){cacheVersion++;cache.clear();}
       return data;
     } catch(error) {
       if (options.signal?.aborted) throw error;
