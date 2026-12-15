@@ -28,3 +28,14 @@ describe('apiRequest', () => {
     await expect(apiRequest('/api/example')).rejects.toThrow('Invalid request data.');
   });
 });
+
+it('does not retry mutations', async () => {
+  const mock = vi.fn().mockRejectedValue(new Error('offline'));
+  vi.stubGlobal('fetch',mock);
+  await expect(apiRequest('/api/example',{method:'POST'})).rejects.toThrow('offline');
+  expect(mock).toHaveBeenCalledTimes(1);
+});
+it('preserves HTTP status for not-found handling', async () => {
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:false,status:404,json:async()=>({error:'Not found'})}));
+  await expect(apiRequest('/api/example')).rejects.toMatchObject({status:404});
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   Link,
   NavLink,
@@ -22,10 +22,12 @@ import {
 } from 'lucide-react'
 import { useTheme } from './theme/ThemeProvider.jsx'
 import { apiRequest } from './lib/api.js'
-import Admin from './Admin.jsx'
+import ArticleTools from './components/ArticleTools.jsx'
+const Admin = lazy(() => import('./Admin.jsx'))
 import DOMPurify from 'dompurify'
 
-function usePageMeta (title, description, canonicalPath, canonicalUrl) {
+const SITE_ORIGIN = 'https://www.kartik-gurve.blog'
+function usePageMeta (title, description, canonicalPath, canonicalUrl, article) {
   useEffect(() => {
     if (title) document.title = `${title} · Developer Blog`
     if (description) {
@@ -47,22 +49,54 @@ function usePageMeta (title, description, canonicalPath, canonicalUrl) {
       canonical.href =
         typeof canonicalUrl === 'string' && /^https?:\/\//i.test(canonicalUrl)
           ? canonicalUrl
-          : `${window.location.origin}${canonicalPath}`
+          : `${SITE_ORIGIN}${canonicalPath}`
     }
-  }, [title, description, canonicalPath, canonicalUrl])
+    const url = document.querySelector('link[rel="canonical"]')?.href || SITE_ORIGIN
+    const tags = {
+      'og:title': title || 'Kartik Gurve - Developer Blog',
+      'og:description': description || 'Technical articles on software engineering and AI.',
+      'og:url': url, 'og:type': article ? 'article' : 'website',
+      'og:site_name': 'Kartik Gurve - Developer Blog',
+      'twitter:card': article?.seo?.ogImage || article?.coverImage ? 'summary_large_image' : 'summary',
+      'twitter:title': title || 'Kartik Gurve - Developer Blog',
+      'twitter:description': description || 'Technical articles on software engineering and AI.',
+      'og:image': article?.seo?.ogImage || article?.coverImage || '',
+      'twitter:image': article?.seo?.ogImage || article?.coverImage || ''
+    }
+    for (const [key, value] of Object.entries(tags)) {
+      const attr = key.startsWith('og:') ? 'property' : 'name'
+      let tag = document.head.querySelector('meta[' + attr + '="' + key + '"]')
+      if (!value) { tag?.remove(); continue }
+      if (!tag) { tag = document.createElement('meta'); tag.setAttribute(attr, key); document.head.append(tag) }
+      tag.content = key.endsWith(':image') ? new URL(value, SITE_ORIGIN).href : value
+    }
+    const script = document.createElement('script')
+    script.type = 'application/ld+json'
+    script.textContent = JSON.stringify(article ? [
+      {'@context':'https://schema.org','@type':'BlogPosting',headline:article.title,description:article.excerpt,datePublished:article.publishedAt,dateModified:article.updatedAt || article.publishedAt,author:{'@type':'Person',name:'Kartik Gurve',url:SITE_ORIGIN+'/about'},mainEntityOfPage:url,...(article.coverImage ? {image:new URL(article.coverImage,SITE_ORIGIN).href} : {})},
+      {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{ '@type':'ListItem',position:1,name:'Home',item:SITE_ORIGIN+'/'},{ '@type':'ListItem',position:2,name:'Writing',item:SITE_ORIGIN+'/blog'},{ '@type':'ListItem',position:3,name:article.title,item:url}]}
+    ] : {'@context':'https://schema.org','@type':'WebSite',name:'Kartik Gurve - Developer Blog',url:SITE_ORIGIN})
+    document.head.append(script)
+    return () => script.remove()
+  }, [title, description, canonicalPath, canonicalUrl, article])
 }
 
 function useSiteData () {
-  const [posts, setPosts] = useState(null)
-  const [settings, setSettings] = useState(null)
+  const [posts, setPosts] = useState([])
+  const [settings, setSettings] = useState({})
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(true)
   useEffect(() => {
-    Promise.all([apiRequest('/api/posts?limit=6'), apiRequest('/api/site')])
-      .then(([postsData, settingsData]) => {
-        setPosts(postsData.items || [])
-        setSettings(settingsData.settings || {})
-      })
-      .catch(error => setError(error.message))
+    let active = true
+    Promise.allSettled([
+      apiRequest('/api/posts?limit=6').then(data => { if (active) setPosts(data.items || []) }),
+      apiRequest('/api/site').then(data => { if (active) setSettings(data.settings || {}) })
+    ]).then(results => {
+      if (!active) return
+      setLoading(false)
+      if (results.some(result => result.status === 'rejected')) setError('Some content could not be loaded. Please refresh to try again.')
+    })
+    return () => { active = false }
   }, [])
   useEffect(() => {
     const accent = settings?.theme?.accent
@@ -70,13 +104,13 @@ function useSiteData () {
       document.documentElement.style.setProperty('--accent', accent)
     else document.documentElement.style.removeProperty('--accent')
   }, [settings?.theme?.accent])
-  return { posts, settings, error }
+  return { posts, settings, error, loading }
 }
 
 function PublicDataStatus ({ error }) {
   return (
     <main className='container page-main'>
-      <p>{error ? `Unable to load website content: ${error}` : 'Loading website content…'}</p>
+      <p role='status'>{error ? `Unable to load website content: ${error}` : 'Loading website content…'}</p>{error && <button className='button button-quiet' onClick={() => window.location.reload()}>Retry</button>}
     </main>
   )
 }
@@ -115,6 +149,7 @@ function Header ({ settings }) {
         <button
           className='mobile-menu icon-button'
           aria-label='Toggle navigation'
+          aria-expanded={open}
           onClick={() => setOpen(!open)}
         >
           {open ? <X size={20} /> : <Menu size={20} />}
@@ -445,6 +480,10 @@ function Home ({ posts, settings }) {
 
 function Blog ({ posts }) {
   const [query, setQuery] = useState('')
+  const [category, setCategory] = useState('')
+  const [categories, setCategories] = useState([])
+  const [searchError, setSearchError] = useState('')
+  const [searching, setSearching] = useState(true)
   const [results, setResults] = useState(posts)
   const [page, setPage] = useState(1)
   const [hasMore, setHasMore] = useState(false)
@@ -456,16 +495,25 @@ function Blog ({ posts }) {
       .catch(error => setPageError(error.message))
   }, [])
   useEffect(() => {
+    const controller = new AbortController()
+    setSearching(true)
+    setSearchError('')
     const timer = window.setTimeout(() => {
-      apiRequest(`/api/posts?limit=12&page=${page}&q=${encodeURIComponent(query)}`)
+      const params = new URLSearchParams({ limit: '12', page: String(page), q: query, category })
+      apiRequest('/api/posts?' + params, { signal: controller.signal })
         .then(r => {
+          if (controller.signal.aborted) return
           setResults(r.items || [])
           setHasMore(Boolean(r.hasMore))
         })
-        .catch(() => setResults([]))
+        .catch(error => { if (!controller.signal.aborted) setSearchError(error.message) })
+        .finally(() => { if (!controller.signal.aborted) setSearching(false) })
     }, 250)
-    return () => window.clearTimeout(timer)
-  }, [query, page])
+    return () => { window.clearTimeout(timer); controller.abort() }
+  }, [query, page, category])
+  useEffect(() => {
+    apiRequest('/api/categories').then(r => setCategories(r.items || [])).catch(() => {})
+  }, [])
   const content = pageInfo?.content || {}
   usePageMeta(
     pageInfo?.seo?.title || pageInfo?.title || 'Writing',
@@ -503,14 +551,17 @@ function Blog ({ posts }) {
         <span>⌕</span>
         <input
           value={query}
-          onChange={e => setQuery(e.target.value)}
+          aria-label='Search articles'
+          onChange={e => { setQuery(e.target.value); setPage(1) }}
           placeholder={
             content.searchPlaceholder ||
             'Search algorithms, systems, AI, and more…'
           }
         />
       </div>
-      {filtered.length ? (
+      <label className='category-filter'>Category <select value={category} onChange={e => { setCategory(e.target.value); setPage(1) }}><option value=''>All categories</option>{categories.map(item => <option key={item}>{item}</option>)}</select></label>
+      {searchError && <p role='alert'>{searchError} <button className='button button-quiet' onClick={() => window.location.reload()}>Retry</button></p>}
+      {searching ? <p role='status'>Loading articles…</p> : searchError ? null : filtered.length ? (
         <div className='post-grid blog-grid'>
           {filtered.map((p, i) => (
             <PostCard key={p._id || p.slug} post={p} index={i} />
@@ -522,9 +573,9 @@ function Blog ({ posts }) {
         </div>
       )}
       <div className='pagination'>
-        <button className='button button-quiet' disabled={page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
+        <button className='button button-quiet' disabled={searching || page === 1} onClick={() => setPage(current => current - 1)}>Previous</button>
         <span>Page {page}</span>
-        <button className='button button-quiet' disabled={!hasMore} onClick={() => setPage(current => current + 1)}>Next</button>
+        <button className='button button-quiet' disabled={searching || !hasMore} onClick={() => setPage(current => current + 1)}>Next</button>
       </div>
     </main>
   )
@@ -533,9 +584,10 @@ function Blog ({ posts }) {
 function Article ({ posts }) {
   const { slug } = useParams()
   const [post, setPost] = useState(
-    () => posts.find(p => p.slug === slug) || null
+    () => posts.find(p => p.slug === slug && p.content) || null
   )
   const [notFound, setNotFound] = useState(false)
+  const [articleError, setArticleError] = useState('')
   const [liked, setLiked] = useState(false)
   const [likes, setLikes] = useState(0)
   const [comments, setComments] = useState([])
@@ -547,23 +599,25 @@ function Article ({ posts }) {
   const [form, setForm] = useState({ name: '', email: '', body: '' })
   const [message, setMessage] = useState('')
   useEffect(() => {
-    const existing = posts.find(p => p.slug === slug)
+    const controller = new AbortController()
     setNotFound(false)
-    if (existing) setPost(existing)
-    else setPost(null)
-    apiRequest(`/api/posts/${encodeURIComponent(slug)}`)
+    setArticleError('')
+    apiRequest('/api/posts/' + encodeURIComponent(slug), { signal: controller.signal })
       .then(data => {
+        if (controller.signal.aborted) return
         setPost(data.post)
         setLikes(data.post.likeCount || 0)
         setComments(data.comments || [])
         setRelated(data.related || [])
         setLiked(Boolean(data.liked))
-        setNotFound(false)
       })
-      .catch(() => {
-        if (!existing) setNotFound(true)
+      .catch(error => {
+        if (controller.signal.aborted) return
+        if (error.status === 404) { setPost(null); setNotFound(true) }
+        else setArticleError(error.message)
       })
-  }, [slug, posts])
+    return () => controller.abort()
+  }, [slug])
   async function toggleLike () {
     try {
       const data = await apiRequest(`/api/posts/${slug}/like`, {
@@ -584,12 +638,13 @@ function Article ({ posts }) {
     setAssistantPrompt('')
     setAssistantBusy(true)
     try {
-      const data = await apiRequest('/api/assistant', { method: 'POST', body: JSON.stringify({ prompt, postSlug: slug }) })
+      const data = await apiRequest('/api/assistant', { method: 'POST', body: JSON.stringify({ prompt, postSlug: slug, history: assistantMessages.filter(item => !item.error).slice(-8).map(({role,text}) => ({role,text: text.slice(0,4000)})) }) })
       setAssistantMessages(current => [...current, { role: 'assistant', text: data.answer }])
       setAssistantPromptsUsed(data.promptsUsed)
     } catch (error) {
       setAssistantMessages(current => [...current, { role: 'assistant', text: error.message, error: true }])
       if (error.message.includes('all 5 prompts')) setAssistantPromptsUsed(5)
+      else setAssistantPrompt(prompt)
     } finally {
       setAssistantBusy(false)
     }
@@ -610,9 +665,11 @@ function Article ({ posts }) {
   usePageMeta(
     post?.seo?.title || post?.title || 'Story',
     post?.seo?.description || post?.excerpt || '',
-    post?.slug ? `/blog/${post.slug}` : undefined,
-    post?.seo?.canonicalUrl
+    `/blog/${slug}`,
+    post?.seo?.canonicalUrl,
+    post
   )
+  if (!post && articleError) return <PublicDataStatus error={articleError} />
   if (!post && notFound)
     return (
       <main className='container page-main'>
@@ -650,6 +707,7 @@ function Article ({ posts }) {
           alt={post.coverAlt || ''}
         />
       )}
+      <ArticleTools post={post} />
       <article className='article-content'>
         {typeof post.content === 'string' &&
         post.content.trim().startsWith('<') ? (
@@ -998,26 +1056,21 @@ function Contact ({ settings }) {
 }
 
 export default function App () {
-  const { posts, settings, error } = useSiteData()
+  const { posts, settings, error, loading } = useSiteData()
   const location = useLocation()
   const isAdmin = location.pathname.startsWith('/admin')
-  if (!isAdmin && (!posts || !settings || error))
-    return (
-      <div className='app-shell'>
-        <PublicDataStatus error={error} />
-      </div>
-    )
   return (
     <div className={isAdmin ? 'app-shell admin-route' : 'app-shell'}>
       {!isAdmin && <Header settings={settings} />}
+      {!isAdmin && (error || loading) && <p className='container site-notice' role='status'>{error || 'Loading latest content…'} {error && <button onClick={() => window.location.reload()}>Retry</button>}</p>}
       <Routes>
         <Route path='/' element={<Home posts={posts} settings={settings} />} />
         <Route path='/blog' element={<Blog posts={posts} />} />
-        <Route path='/blog/:slug' element={<Article posts={posts} />} />
+        <Route path='/blog/:slug' element={<Article key={location.pathname} posts={posts} />} />
         <Route path='/about' element={<About />} />
         <Route path='/journey' element={<Journey />} />
         <Route path='/contact' element={<Contact settings={settings} />} />
-        <Route path='/admin/*' element={<Admin />} />
+        <Route path='/admin/*' element={<Suspense fallback={<PublicDataStatus />}><Admin /></Suspense>} />
         <Route
           path='*'
           element={

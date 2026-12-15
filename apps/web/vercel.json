@@ -1,8 +1,44 @@
 {
   "rewrites": [
     {
+      "source": "/sitemap.xml",
+      "destination": "https://kartik-blog-oct.onrender.com/sitemap.xml"
+    },
+    {
+      "source": "/rss.xml",
+      "destination": "https://kartik-blog-oct.onrender.com/rss.xml"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "strict-origin-when-cross-origin"
+        },
+        {
+          "key": "X-Frame-Options",
+          "value": "DENY"
+        }
+      ]
+    },
+    {
+      "source": "/admin/:path*",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ]
 }
