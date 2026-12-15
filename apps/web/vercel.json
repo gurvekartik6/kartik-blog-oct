@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/",
+      "destination": "/api/render?page=home"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "https://kartik-blog-oct.onrender.com/sitemap.xml"
     },
@@ -18,19 +22,19 @@
     },
     {
       "source": "/blog",
-      "destination": "/index.html"
+      "destination": "/api/render?page=blog"
     },
     {
       "source": "/about",
-      "destination": "/index.html"
+      "destination": "/api/render?page=about"
     },
     {
       "source": "/journey",
-      "destination": "/index.html"
+      "destination": "/api/render?page=journey"
     },
     {
       "source": "/contact",
-      "destination": "/index.html"
+      "destination": "/api/render?page=contact"
     },
     {
       "source": "/admin",

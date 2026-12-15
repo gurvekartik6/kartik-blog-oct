@@ -18,7 +18,8 @@ import { verifyTotp } from './services/totp.js';
 import { indexPublishedPost, searchPublishedChunks } from './services/vector.js';
 import { streamGemini } from './services/gemini-stream.js';
 import { cloudinaryEnabled, uploadImage, destroyImage } from './services/media-storage.js';
-import { DailyMetric } from './models/index.js';
+import { DailyMetric, AiUsage, MetricSample, ReferralMetric, AppError } from './models/index.js';
+import { recordUsage, recordMetric, analyticsReport, registerAdminOperations } from './services/operations.js';
 import { validate } from './middleware/validate.js';
 import { loginSchema, postSchema, commentSchema, subscribeSchema, contactSchema, pageSchema, settingsSchema, assistantSchema } from './schemas.js';
 import { createOpaqueToken, hashToken, visitorHash, unsubscribeTokenForEmail } from './services/tokens.js';
@@ -72,6 +73,7 @@ app.use(session({
 
 const uploadDir = path.resolve(process.cwd(), 'uploads');
 fs.mkdirSync(uploadDir, { recursive: true });
+app.get('/uploads/:filename',async(req,res,next)=>{try{if(!/^[a-zA-Z0-9_.-]+$/.test(req.params.filename))return next();const media=await Media.findOne({filename:req.params.filename,storage:'cloudinary'}).select('url').lean();if(media&&/^https:\/\/res\.cloudinary\.com\//.test(media.url))return res.redirect(302,media.url);next();}catch(error){next(error);}});
 app.use('/uploads', express.static(uploadDir, { maxAge: isProduction ? '7d' : 0, immutable: isProduction }));
 const mediaStorage = multer.diskStorage({
   destination: (req, file, cb) => cb(null, uploadDir),
@@ -185,11 +187,12 @@ app.post('/api/analytics/event', analyticsLimiter, async (req,res,next) => {
     const {path: route, metric, value} = req.body || {};
     if(typeof route !== 'string' || !/^\/(?:about|blog(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?|journey|contact)?$/.test(route) || route.length>206)
       return res.status(400).json({error:'Invalid analytics path.'});
-    const limits = {pageview:1,lcp:60000,cls:10,ttfb:60000};
+    const limits = {pageview:1,lcp:60000,cls:10,ttfb:60000,inp:60000,read:1};
     if(!Object.hasOwn(limits,metric) || typeof value !== 'number' || !Number.isFinite(value) || value<0 || value>limits[metric] || (metric==='pageview' && value!==1))
       return res.status(400).json({error:'Invalid analytics event.'});
     const day = new Date().toISOString().slice(0,10);
     await DailyMetric.updateOne({day,path:route,metric},{$inc:{count:1,sum:value},$setOnInsert:{expiresAt:new Date(Date.now()+90*86400000)}},{upsert:true});
+    await recordMetric({day,path:route,metric,value,source:req.body.source});
     res.status(204).end();
   } catch(e){next(e);}
 });
@@ -270,6 +273,7 @@ app.get('/api/posts/:slug', async (req, res, next) => {
   } catch (e) { next(e); }
 });
 
+app.get('/api/assistant/session',(req,res)=>res.set('Cache-Control','no-store').json({promptsUsed:Math.min(5,Number(req.session.assistantPrompts||0))}));
 app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, res, next) => {
   try {
     if (!env.GEMINI_API_KEY) return res.status(503).json({ error: 'The AI assistant is not configured.' });
@@ -336,9 +340,10 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
       try {
         const result = await streamGemini(upstream.body, text=>emit({type:'delta',text}),()=>res.destroyed);
         if (!result.text) throw new Error('Empty AI response');
-        console.info('assistant.usage',{model:env.GEMINI_MODEL,inputTokens:result.usage?.promptTokenCount,outputTokens:result.usage?.candidatesTokenCount,elapsedMs:Date.now()-started});
+        await recordUsage(result.usage,Date.now()-started,'success');
         emit({type:'done',promptsUsed:promptsUsed+1,promptsRemaining:4-promptsUsed});
       } catch(error) {
+        await recordUsage(null,Date.now()-started,'failed');
         console.warn('assistant.stream_failed',{name:error.name,elapsedMs:Date.now()-started});
         emit({type:'error',message:'The AI response was interrupted. Please try again.',promptsUsed:promptsUsed+1});
       } finally { if(!res.writableEnded&&!res.destroyed)res.end(); }
@@ -371,7 +376,7 @@ app.post('/api/assistant', writeLimiter, validate(assistantSchema), async (req, 
     }
     const text = data.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('').trim();
     if (!text) return res.status(502).json({ error: 'The AI assistant returned an empty response.' });
-    console.info('assistant.usage', {model:env.GEMINI_MODEL, inputTokens:data.usageMetadata?.promptTokenCount, outputTokens:data.usageMetadata?.candidatesTokenCount, elapsedMs:Date.now()-started});
+    await recordUsage(data.usageMetadata,Date.now()-started,'success');
     req.session.assistantPrompts = promptsUsed + 1;
     res.json({ answer: text, model: env.GEMINI_MODEL, promptsUsed: promptsUsed + 1, promptsRemaining: 5 - promptsUsed - 1 });
   } catch (e) {
@@ -485,12 +490,12 @@ app.use('/api/admin', (req,res,next)=>{
   if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return next();
   const origin=req.get('Origin');
   if(origin&&!allowedOrigins.has(origin))return res.status(403).json({error:'Untrusted request origin.'});
-  if(isProduction&&!origin&&req.get('X-Blog-Request')!=='1')return res.status(403).json({error:'Request origin or CSRF header required.'});
+  if(isProduction&&req.get('X-Blog-Request')!=='1')return res.status(403).json({error:'CSRF request header required.'});
   next();
 });
 app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, res, next) => {
   try {
-    const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+passwordHash');
+    const user = await User.findOne({ email: req.body.email.toLowerCase() }).select('+passwordHash +sessionVersion');
     const bcrypt = await import('bcryptjs');
     const valid = user && user.active && await bcrypt.default.compare(req.body.password, user.passwordHash);
     if (!valid) return res.status(401).json({ error: 'Invalid email or password.' });
@@ -502,7 +507,7 @@ app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, re
     }
     req.session.regenerate(error => {
       if (error) return next(error);
-      req.session.user = { id: String(user._id), email: user.email, role: user.role };
+      req.session.user = { id: String(user._id), email: user.email, role: user.role, sessionVersion: user.sessionVersion || 0 };
       user.lastLoginAt = new Date();
       user.save().catch(console.error);
       res.json({ user: { id: String(user._id), email: user.email, role: user.role } });
@@ -516,13 +521,10 @@ app.post('/api/admin/logout', requireAdmin, (req, res, next) => req.session.dest
   res.status(204).end();
 }));
 app.get('/api/admin/analytics', requireAdmin, async (req,res,next) => {
-  try {
-    const since = new Date(Date.now()-29*86400000).toISOString().slice(0,10);
-    const rows = await DailyMetric.aggregate([{$match:{day:{$gte:since}}},{$group:{_id:{day:'$day',metric:'$metric'},count:{$sum:'$count'},sum:{$sum:'$sum'}}},{$sort:{'_id.day':1}}]);
-    const top = await DailyMetric.aggregate([{$match:{day:{$gte:since},metric:'pageview'}},{$group:{_id:'$path',count:{$sum:'$count'}}},{$sort:{count:-1}},{$limit:10}]);
-    res.json({rows,top,days:30});
-  } catch(e){next(e);}
+  try { res.json(await analyticsReport(req.query.days)); } catch(e){next(e);}
 });
+registerAdminOperations(app,requireAdmin,writeLimiter,audit);
+
 app.get('/api/admin/dashboard', requireAdmin, async (req, res, next) => {
   try {
     const [posts, drafts, comments, pendingComments, subscribers, likes, messages, campaigns] = await Promise.all([
@@ -560,7 +562,7 @@ app.post('/api/admin/posts', requireAdmin, writeLimiter, validate(postSchema), a
       try { await queuePublication(post); }
       catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
     }
-    if(post.status==='published') void indexPublishedPost(post).catch(()=>console.warn('Article embedding index requires retry.'));
+    // The maintenance service indexes published articles with durable retry state.
     res.status(201).json({ post, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
 });
@@ -580,7 +582,7 @@ app.put('/api/admin/posts/:id', requireAdmin, writeLimiter, validate(postSchema)
       try { await queuePublication(existing); }
       catch (queueError) { newsletterQueued = false; console.error('Post published but newsletter queueing failed:', queueError.message); }
     }
-    if(existing.status==='published') void indexPublishedPost(existing).catch(()=>console.warn('Article embedding index requires retry.'));
+    if(existing.status==='published') await Post.updateOne({_id:existing._id},{$unset:{embeddingVersion:1,embeddingNextAttempt:1},$set:{embeddingAttempts:0}});
     res.json({ post: existing, newlyPublished, newsletterQueued });
   } catch (e) { if (e.code === 11000) return res.status(409).json({ error: 'That slug is already in use.' }); next(e); }
 });
@@ -715,14 +717,13 @@ app.post('/api/admin/campaigns/:id/retry', requireAdmin, writeLimiter, async (re
     if (!post || post.status !== 'published' || !post.publishedAt || post.publishedAt > new Date()) {
       return res.status(409).json({ error: 'The associated post is not currently published.' });
     }
-    campaign.status = 'queued';
-    campaign.completedAt = undefined;
-    await campaign.save();
+    const claimed=await NewsletterCampaign.updateOne({_id:campaign._id,status:'failed'},{$set:{status:'queued'},$unset:{completedAt:1}});
+    if(!claimed.modifiedCount)return res.status(409).json({error:'Campaign retry already queued.'});
+    campaign.status='queued';
     try {
       await newsletterQueue.add('announce-post', { campaignId: String(campaign._id), postId: String(post._id) }, { jobId: `retry-${campaign._id}-${Date.now()}` });
     } catch (queueError) {
-      campaign.status = 'failed';
-      await campaign.save().catch(() => {});
+      await NewsletterCampaign.updateOne({_id:campaign._id,status:'queued'},{$set:{status:'failed'}}).catch(()=>{});
       throw queueError;
     }
     await audit(req, 'newsletter.retry', 'NewsletterCampaign', campaign._id);
@@ -743,12 +744,13 @@ app.get('/api/admin/campaigns/:id/deliveries', requireAdmin, async (req, res, ne
 
 app.use((req, res) => res.status(404).json({ error: 'Route not found.' }));
 app.use((error, req, res, next) => {
-  console.error(error);
+  console.error('request.failed',{name:error.name,code:error.code||null,method:req.method});
   if (res.headersSent) return next(error);
   const status = Number.isInteger(error.status) && (error.status >= 400 && error.status < 500 || error.status === 503)
     ? error.status
     : error.name === 'ValidationError' || error.name === 'MulterError' || error.name === 'CastError' || error.name === 'BSONError' ? 400 : 500;
-  res.status(status).json({ error: status === 500 ? 'An unexpected server error occurred.' : error.message });
+  if(status>=500)void AppError.create({method:req.method,route:String(req.route?.path||'unmatched').slice(0,150),status,kind:String(error.name||'Error').slice(0,80),expiresAt:new Date(Date.now()+30*86400000)}).catch(()=>{});
+  res.status(status).json({ error: status >= 500 ? 'An unexpected server error occurred.' : error.message });
 });
 
 export async function initializeApp() {

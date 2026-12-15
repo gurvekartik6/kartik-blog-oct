@@ -116,11 +116,11 @@ async function processNewsletterJob(job) {
     status: { $in: ['queued', 'failed'] }
   })
     .sort({ createdAt: 1 })
-    .lean();
+    .cursor();
 
   let failuresThisAttempt = 0;
 
-  for (const item of pendingDeliveries) {
+  for await (const item of pendingDeliveries) {
     let delivery;
 
     try {
@@ -223,8 +223,8 @@ async function processNewsletterJob(job) {
 
       console.error(
         'Newsletter delivery failed:',
-        delivery?.email || item.email,
-        error.message
+        String(delivery?._id||item._id),
+        error.name
       );
     }
   }
@@ -292,15 +292,8 @@ async function startWorker() {
       concurrency: 2
     }
   );
-  scheduler = setInterval(async () => {
-    const due = await Post.find({ status: 'draft', scheduledAt: { $lte: new Date() } }).limit(20);
-    for (const post of due) {
-      post.status = 'published';
-      post.publishedAt = new Date();
-      await post.save();
-      console.log(`Scheduled post published: ${post.slug}`);
-    }
-  }, 30000);
+  let scheduling=false;
+  scheduler=setInterval(async()=>{if(scheduling)return;scheduling=true;try{for(let i=0;i<20;i++){const post=await Post.findOneAndUpdate({status:'draft',scheduledAt:{$lte:new Date()}},{$set:{status:'published',publishedAt:new Date()},$unset:{embeddingNextAttempt:1,embeddingVersion:1}},{new:true,sort:{scheduledAt:1}});if(!post)break;console.log('Scheduled post published:',post.slug);}}catch(error){console.error('Publication scheduler failed:',error.name);}finally{scheduling=false;}},30000);
 
   worker.on('completed', (job) => {
     console.log(`Newsletter job completed: ${job.id}`);

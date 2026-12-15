@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {env} from '../config/env.js';
-const versionOf=post=>createHash('sha256').update(JSON.stringify([post.title,post.excerpt||'',post.content||''])).digest('hex');
+export const versionOf=post=>createHash('sha256').update(JSON.stringify([post.title,post.excerpt||'',post.content||''])).digest('hex');
 import {Post,PostEmbedding} from '../models/index.js';
 export const chunkText=(text,max=2500)=>{const clean=String(text||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();const parts=[];for(let start=0;start<clean.length&&parts.length<32;start+=max-200)parts.push(clean.slice(start,start+max));return parts;};
 export function cosine(a,b){if(!Array.isArray(a)||a.length!==b.length||!a.length)return -1;let dot=0,x=0,y=0;for(let i=0;i<a.length;i++){dot+=a[i]*b[i];x+=a[i]*a[i];y+=b[i]*b[i];}return x&&y?dot/Math.sqrt(x*y):-1;}
@@ -19,6 +19,7 @@ export async function indexPublishedPost(post){
   const version=versionOf(post);const parts=chunkText(post.title+' '+(post.excerpt||'')+' '+(post.content||''));
   if(!parts.length)return 0;
   for(let i=0;i<parts.length;i+=8){const batch=parts.slice(i,i+8);const vectors=await embed(batch,'RETRIEVAL_DOCUMENT');await PostEmbedding.bulkWrite(batch.map((text,j)=>({updateOne:{filter:{post:post._id,version,model:model(),index:i+j},update:{$set:{text,vector:vectors[j]}},upsert:true}})));}
+  await PostEmbedding.deleteMany({post:post._id,version:{$ne:version}});
   return parts.length;
 }
 export async function searchPublishedChunks(prompt){
