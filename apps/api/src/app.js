@@ -30,6 +30,7 @@ import { newsletterQueue } from './services/queue.js';
 import {registerManualNewsletter} from './services/manual-newsletter.js';
 import {registerAdminWorkspace} from './services/admin-workspace.js';
 import {registerPublicContent} from './routes/public-content.js';
+import {registerResendWebhook} from './routes/resend-webhook.js';
 import {cacheGroup,affectedCacheGroups} from './services/cache-policy.js';
 
 export const app = express();
@@ -60,6 +61,7 @@ app.use((req, res, next) => {
   }
   next();
 });
+registerResendWebhook(app);
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10kb' }));
 app.use(cookieParser());

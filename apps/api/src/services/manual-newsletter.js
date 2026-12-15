@@ -28,7 +28,10 @@ export function registerManualNewsletter(app,requireAdmin,audit){
  app.get('/api/admin/newsletter/compose',requireAdmin,async(req,res,next)=>{
   try{
    const page=Math.min(1000,Math.max(1,Math.trunc(Number(req.query.page)||1))),limit=25;
-   const [items,total,confirmed]=await Promise.all([Post.find(published()).sort({publishedAt:-1,_id:-1}).skip((page-1)*limit).limit(limit).select('title slug excerpt publishedAt').lean(),Post.countDocuments(published()),Subscriber.countDocuments({status:'confirmed'})]);
+   const filter=published();
+   const query=typeof req.query.q==='string'?req.query.q.trim().slice(0,100):'';
+   if(query)filter.$text={$search:query};
+   const [items,total,confirmed]=await Promise.all([Post.find(filter).sort({publishedAt:-1,_id:-1}).skip((page-1)*limit).limit(limit).select('title slug excerpt publishedAt').lean(),Post.countDocuments(filter),Subscriber.countDocuments({status:'confirmed'})]);
    const existing=await NewsletterCampaign.find({post:{$in:items.map(p=>p._id)}}).select('post').lean();
    const used=new Set(existing.map(c=>String(c.post)));
    res.json({items:items.map(p=>({...p,hasCampaign:used.has(String(p._id))})),confirmed,ready:ready(),transport:getEmailTransport(),page,hasMore:page*limit<total,maxAudience:limitAudience});
@@ -90,7 +93,7 @@ export function registerManualNewsletter(app,requireAdmin,audit){
     if(!response.ok){if(response.status===429||response.status===403||response.status===401)break;continue;}
     const data=await response.json();
     const event=typeof data.last_event==='string'?data.last_event.slice(0,50):'unknown';
-    await NewsletterDelivery.updateOne({_id:row._id},{$set:{providerEvent:event,providerCheckedAt:new Date()}});
+    await NewsletterDelivery.updateOne({_id:row._id,providerEvent:{$nin:['bounced','complained','suppressed']}},{$set:{providerEvent:event,providerCheckedAt:new Date()}});
     checked++;
     await new Promise(resolve=>setTimeout(resolve,600));
    }
@@ -135,13 +138,13 @@ export function registerManualNewsletter(app,requireAdmin,audit){
  });
 }
 
-async function processBatch(c){
+export async function processBatch(c){
    if(!['queued','processing'].includes(c.status))return {campaign:c,pending:0};
    if(c.scheduledAt&&c.scheduledAt>new Date())return {campaign:c,pending:c.recipientCount,scheduled:true};
    if(c.post&&!await Post.exists({_id:c.post,...published()})){const error=Error('Article no longer published. Sending paused.');error.status=409;throw error;}
    const lease=randomUUID();
    const locked=await NewsletterCampaign.findOneAndUpdate({_id:c._id,status:{$in:['queued','processing']},$or:[{processingLeaseUntil:{$exists:false}},{processingLeaseUntil:{$lte:new Date()}}]},{$set:{status:'processing',startedAt:c.startedAt||new Date(),processingLeaseId:lease,processingLeaseUntil:new Date(Date.now()+120000)}},{new:true}).lean();
-   if(!locked)return {campaign:c,pending:c.recipientCount,busy:true};
+   if(!locked){const pending=await NewsletterDelivery.countDocuments({campaign:c._id,status:{$in:['queued','sending']}});return {campaign:c,pending,busy:true}}
    c=locked;
    try{
    await NewsletterDelivery.updateMany({campaign:c._id,status:'sending',claimedAt:{$lt:new Date(Date.now()-300000)}},{$set:{status:'uncertain',lastError:'Delivery outcome unconfirmed. Do not automatically resend.',errorCode:'DELIVERY_CLAIM_EXPIRED',retryable:false}});
@@ -174,17 +177,3 @@ async function processBatch(c){
    }finally{await NewsletterCampaign.updateOne({_id:c._id,processingLeaseId:lease},{$unset:{processingLeaseId:1,processingLeaseUntil:1}});}
 }
 
-// Only explicitly scheduled campaigns run without an open admin page.
-export function startNewsletterScheduler(){
- let running=false,stopped=false;
- async function tick(){
-  if(running||stopped||!ready())return;
-  running=true;
-  try{
-   const c=await NewsletterCampaign.findOne({mode:'manual',snapshotReady:true,status:{$in:['queued','processing']},scheduledAt:{$lte:new Date()}}).sort({scheduledAt:1}).lean();
-   if(c)await processBatch(c);
-  }catch(error){console.warn('newsletter.scheduler',{kind:error.name});}finally{running=false;}
- }
- const timer=setInterval(()=>void tick(),20000);timer.unref();
- return ()=>{stopped=true;clearInterval(timer)};
-}

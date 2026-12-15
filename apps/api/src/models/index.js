@@ -151,6 +151,7 @@ const newsletterDeliverySchema = new Schema({
   provider: String,
   providerEvent: String,
   providerCheckedAt: Date,
+  providerEventAt: Date,
   errorCode: String,
   upstreamStatus: Number,
   retryable: {type:Boolean,default:false},
@@ -161,6 +162,8 @@ const newsletterDeliverySchema = new Schema({
   sentAt: Date
 }, options);
 newsletterDeliverySchema.index({ campaign: 1, subscriber: 1 }, { unique: true });
+newsletterDeliverySchema.index({provider:1,providerMessageId:1});
+newsletterDeliverySchema.index({campaign:1,status:1,_id:1});
 export const NewsletterDelivery = models.NewsletterDelivery || model('NewsletterDelivery', newsletterDeliverySchema);
 
 const postRevisionSchema = new Schema({

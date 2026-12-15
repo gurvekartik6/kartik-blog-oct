@@ -20,6 +20,7 @@ const schema = z.object({
   ADMIN_PASSWORD: z.string().min(12),
   ADMIN_TOTP_SECRET: z.string().regex(/^[A-Z2-7]{32,128}$/).or(z.literal('')).optional().default(''),
   EMAIL_PROVIDER: z.enum(['auto','resend','smtp']).default('auto'),
+  RESEND_WEBHOOK_SECRET: z.string().optional().default(''),
   RESEND_API_KEY: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default(''),
   SMTP_HOST: z.string().optional().default(''),

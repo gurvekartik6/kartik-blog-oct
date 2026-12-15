@@ -3,7 +3,7 @@ import { connectDatabase } from './db.js';
 import { env } from './config/env.js';
 import { newsletterQueue } from './services/queue.js';
 import {startMaintenance} from './services/maintenance.js';
-import {startNewsletterScheduler} from './services/manual-newsletter.js';
+import {startNewsletterScheduler} from './services/newsletter-scheduler.js';
 
 await connectDatabase();
 await initializeApp();
