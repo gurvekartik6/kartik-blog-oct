@@ -485,7 +485,7 @@ app.use('/api/admin', (req,res,next)=>{
   if(!['POST','PUT','PATCH','DELETE'].includes(req.method))return next();
   const origin=req.get('Origin');
   if(origin&&!allowedOrigins.has(origin))return res.status(403).json({error:'Untrusted request origin.'});
-  if(isProduction&&!origin&&req.get('X-Blog-Request')!=='1')return res.status(403).json({error:'Request origin or CSRF header required.'});
+  if(isProduction&&req.get('X-Blog-Request')!=='1')return res.status(403).json({error:'CSRF request header required.'});
   next();
 });
 app.post('/api/admin/login', loginLimiter, validate(loginSchema), async (req, res, next) => {

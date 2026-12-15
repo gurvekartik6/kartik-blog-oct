@@ -133,8 +133,7 @@ function Header ({ settings }) {
           item &&
           typeof item.label === 'string' &&
           typeof item.href === 'string' &&
-          item.href.startsWith('/') &&
-          !item.href.startsWith('//')
+          /^\/(?:[a-zA-Z0-9_-]+(?:\/[a-zA-Z0-9_-]+)*)?$/.test(item.href)
       )
     : fallbackNavigation
   const visibleNavigation = navigation.length ? navigation : fallbackNavigation
