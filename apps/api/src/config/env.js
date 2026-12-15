@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import {emailTransport} from '../services/email-policy.js';
 
 // Workspaces execute from their own folders; load the single repository-root .env explicitly.
 const repositoryRootEnv = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../../.env');
@@ -18,6 +19,7 @@ const schema = z.object({
   ADMIN_EMAIL: z.string().email(),
   ADMIN_PASSWORD: z.string().min(12),
   ADMIN_TOTP_SECRET: z.string().regex(/^[A-Z2-7]{32,128}$/).or(z.literal('')).optional().default(''),
+  EMAIL_PROVIDER: z.enum(['auto','resend','smtp']).default('auto'),
   RESEND_API_KEY: z.string().optional().default(''),
   EMAIL_FROM: z.string().optional().default(''),
   SMTP_HOST: z.string().optional().default(''),
@@ -56,9 +58,8 @@ if (isProduction) {
   if (!/^https:\/\//i.test(env.CLIENT_URL) || !/^https:\/\//i.test(env.API_URL)) {
     throw new Error('Production CLIENT_URL and API_URL must use HTTPS.');
   }
-  const hasSmtp = env.SMTP_HOST && env.SMTP_USER && env.SMTP_PASS;
-  const hasResend = env.RESEND_API_KEY && env.EMAIL_FROM && !/example\.com/i.test(env.EMAIL_FROM);
-  if (!hasSmtp && !hasResend) {
-    throw new Error('Production requires Gmail SMTP settings or a Resend API key with a verified sender.');
+  const transport=emailTransport(env);
+  if (!transport.configured || (transport.selected==='resend'&&/example\.com/i.test(env.EMAIL_FROM))) {
+    throw new Error('Production requires valid configuration for the selected EMAIL_PROVIDER.');
   }
 }

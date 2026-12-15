@@ -1,14 +1,16 @@
 import rateLimit from 'express-rate-limit';
+import {randomUUID} from 'node:crypto';
+import {recoveryFilter} from './email-policy.js';
 import {env} from '../config/env.js';
 import {Post,Subscriber,NewsletterCampaign,NewsletterDelivery} from '../models/index.js';
-import {sendEmail,escapeHtml} from './email.js';
+import {sendEmail,escapeHtml,getEmailTransport,EmailDeliveryError} from './email.js';
 import {unsubscribeTokenForEmail} from './tokens.js';
 
 const limitAudience=1000;
 const limiter=rateLimit({windowMs:60000,limit:80,standardHeaders:true,legacyHeaders:false});
 const validId=id=>typeof id==='string'&&/^[a-f0-9]{24}$/i.test(id);
 const published=()=>({status:'published',publishedAt:{$lte:new Date()}});
-const ready=()=>Boolean(env.EMAIL_FROM&&((env.SMTP_HOST&&env.SMTP_USER&&env.SMTP_PASS)||env.RESEND_API_KEY));
+const ready=()=>getEmailTransport().configured;
 const join=(base,tail)=>base.endsWith('/')?base.slice(0,-1)+tail:base+tail;
 function deadline(promise,ms){
  let timer;
@@ -18,7 +20,7 @@ async function summarize(id){
  const rows=await NewsletterDelivery.aggregate([{$match:{campaign:id}},{$group:{_id:'$status',count:{$sum:1}}}]);
  const counts=Object.fromEntries(rows.map(row=>[row._id,row.count]));
  const pending=(counts.queued||0)+(counts.sending||0);
- const failed=(counts.failed||0)+(counts.uncertain||0);
+ const failed=(counts.failed||0)+(counts.uncertain||0)+(counts.rejected||0);
  const campaign=await NewsletterCampaign.findOneAndUpdate({_id:id,mode:'manual'},{$set:{sentCount:counts.sent||0,failedCount:failed,status:pending?'processing':failed?'failed':'completed',...(pending?{}:{completedAt:new Date()})}},{new:true}).lean();
  return {campaign,counts,pending};
 }
@@ -29,7 +31,7 @@ export function registerManualNewsletter(app,requireAdmin,audit){
    const [items,total,confirmed]=await Promise.all([Post.find(published()).sort({publishedAt:-1,_id:-1}).skip((page-1)*limit).limit(limit).select('title slug excerpt publishedAt').lean(),Post.countDocuments(published()),Subscriber.countDocuments({status:'confirmed'})]);
    const existing=await NewsletterCampaign.find({post:{$in:items.map(p=>p._id)}}).select('post').lean();
    const used=new Set(existing.map(c=>String(c.post)));
-   res.json({items:items.map(p=>({...p,hasCampaign:used.has(String(p._id))})),confirmed,ready:ready(),page,hasMore:page*limit<total,maxAudience:limitAudience});
+   res.json({items:items.map(p=>({...p,hasCampaign:used.has(String(p._id))})),confirmed,ready:ready(),transport:getEmailTransport(),page,hasMore:page*limit<total,maxAudience:limitAudience});
   }catch(e){next(e)}
  });
  app.post('/api/admin/newsletter/broadcast',requireAdmin,limiter,async(req,res,next)=>{
@@ -64,15 +66,16 @@ export function registerManualNewsletter(app,requireAdmin,audit){
    if(!result?.id||result.local)return res.status(503).json({error:'Provider acceptance unconfirmed.'});
    await audit(req,'newsletter.test','NewsletterCampaign','');
    res.json({accepted:true,provider:result.provider||'unknown'});
-  }catch(e){next(e)}
+  }catch(e){if(e instanceof EmailDeliveryError)return res.status(503).json({error:e.code+' — '+e.message,code:e.code,provider:e.provider,outcome:e.outcome});next(e)}
  });
  app.get('/api/admin/newsletter/reports/:id',requireAdmin,async(req,res,next)=>{
   try{
    if(!validId(req.params.id))return res.status(400).json({error:'Invalid campaign.'});
    const c=await NewsletterCampaign.findById(req.params.id).lean();
    if(!c)return res.status(404).json({error:'Campaign not found.'});
-   const rows=await NewsletterDelivery.aggregate([{$match:{campaign:c._id}},{$group:{_id:{status:'$status',event:'$providerEvent',provider:'$provider'},count:{$sum:1}}}]);
-   res.json({rows,canRefresh:Boolean(env.RESEND_API_KEY)});
+   const rows=await NewsletterDelivery.aggregate([{$match:{campaign:c._id}},{$group:{_id:{status:'$status',event:'$providerEvent',provider:'$provider',errorCode:'$errorCode',upstreamStatus:'$upstreamStatus'},count:{$sum:1}}}]);
+   const recoverable=c.mode==='manual'&&c.snapshotReady&&c.status==='failed'?await NewsletterDelivery.countDocuments({$or:[recoveryFilter(c._id),{campaign:c._id,status:'queued',recoveryQueued:true}]}):0;
+   res.json({rows,recoverable,canRefresh:Boolean(env.RESEND_API_KEY)});
   }catch(e){next(e)}
  });
  app.post('/api/admin/newsletter/reports/:id/refresh',requireAdmin,limiter,async(req,res,next)=>{
@@ -103,6 +106,23 @@ export function registerManualNewsletter(app,requireAdmin,audit){
    await audit(req,'newsletter.cancel','NewsletterCampaign',c._id);res.json({campaign:c});
   }catch(e){next(e)}
  });
+ // Requeue only explicit pre-acceptance rejections; never resend automatically.
+ app.post('/api/admin/newsletter/broadcast/:id/recover',requireAdmin,limiter,async(req,res,next)=>{
+  try{
+   if(!validId(req.params.id)||req.body?.confirm!==true)return res.status(400).json({error:'Confirm recovery of rejected deliveries.'});
+   if(!ready())return res.status(503).json({error:'Email transport is not configured.'});
+   const c=await NewsletterCampaign.findOne({_id:req.params.id,mode:'manual',snapshotReady:true,status:'failed',$or:[{processingLeaseUntil:{$exists:false}},{processingLeaseUntil:{$lte:new Date()}}]}).lean();
+   if(!c)return res.status(409).json({error:'Only a finished manual campaign without an active batch can be recovered.'});
+   if(c.post&&!await Post.exists({_id:c.post,...published()}))return res.status(409).json({error:'The article is no longer published.'});
+   await NewsletterDelivery.updateMany(recoveryFilter(c._id),{$set:{status:'queued',recoveryQueued:true,retryable:false},$unset:{claimedAt:1}});
+   const queued=await NewsletterDelivery.countDocuments({campaign:c._id,status:'queued',recoveryQueued:true});
+   if(!queued)return res.status(409).json({error:'No eligible rejected messages. Uncertain or accepted messages cannot be recovered.'});
+   const updated=await NewsletterCampaign.updateOne({_id:c._id,status:'failed'},{$set:{status:'processing'},$unset:{completedAt:1,scheduledAt:1}});
+   if(!updated.modifiedCount)return res.status(409).json({error:'Campaign state changed. Refresh history.'});
+   await audit(req,'newsletter.recovery.queued','NewsletterCampaign',c._id,{queued});
+   res.json({queued,campaignId:String(c._id)});
+  }catch(e){next(e)}
+ });
  app.post('/api/admin/newsletter/broadcast/:id/process',requireAdmin,limiter,async(req,res,next)=>{
   try{
    if(!validId(req.params.id))return res.status(400).json({error:'Invalid campaign.'});
@@ -119,10 +139,14 @@ async function processBatch(c){
    if(!['queued','processing'].includes(c.status))return {campaign:c,pending:0};
    if(c.scheduledAt&&c.scheduledAt>new Date())return {campaign:c,pending:c.recipientCount,scheduled:true};
    if(c.post&&!await Post.exists({_id:c.post,...published()})){const error=Error('Article no longer published. Sending paused.');error.status=409;throw error;}
-   if(c.status==='queued'){const claimed=await NewsletterCampaign.updateOne({_id:c._id,status:'queued'},{$set:{status:'processing',startedAt:new Date()}});if(!claimed.modifiedCount)return {campaign:c,pending:c.recipientCount};}
-   await NewsletterDelivery.updateMany({campaign:c._id,status:'sending',claimedAt:{$lt:new Date(Date.now()-300000)}},{$set:{status:'uncertain',lastError:'Delivery outcome unconfirmed. Do not automatically resend.'}});
+   const lease=randomUUID();
+   const locked=await NewsletterCampaign.findOneAndUpdate({_id:c._id,status:{$in:['queued','processing']},$or:[{processingLeaseUntil:{$exists:false}},{processingLeaseUntil:{$lte:new Date()}}]},{$set:{status:'processing',startedAt:c.startedAt||new Date(),processingLeaseId:lease,processingLeaseUntil:new Date(Date.now()+120000)}},{new:true}).lean();
+   if(!locked)return {campaign:c,pending:c.recipientCount,busy:true};
+   c=locked;
+   try{
+   await NewsletterDelivery.updateMany({campaign:c._id,status:'sending',claimedAt:{$lt:new Date(Date.now()-300000)}},{$set:{status:'uncertain',lastError:'Delivery outcome unconfirmed. Do not automatically resend.',errorCode:'DELIVERY_CLAIM_EXPIRED',retryable:false}});
    for(let i=0;i<3;i++){
-    const d=await NewsletterDelivery.findOneAndUpdate({campaign:c._id,status:'queued'},{$set:{status:'sending',claimedAt:new Date()},$inc:{attempts:1}},{sort:{_id:1},new:true});
+    const d=await NewsletterDelivery.findOneAndUpdate({campaign:c._id,status:'queued'},{$set:{status:'sending',claimedAt:new Date(),recoveryQueued:false},$inc:{attempts:1}},{sort:{_id:1},new:true});
     if(!d)break;
     try{
      const s=await Subscriber.findOne({_id:d.subscriber,status:'confirmed'}).select('email +unsubscribeSecret').lean();
@@ -132,13 +156,22 @@ async function processBatch(c){
      const subject=String(c.subject||'New article').split(String.fromCharCode(10)).join(' ').split(String.fromCharCode(13)).join(' ').slice(0,200);
      const html='<main style="font:16px/1.6 system-ui;max-width:600px;margin:auto;padding:24px"><p style="color:#17634b">KARTIK GURVE · TECHNICAL WRITING</p><h1>'+escapeHtml(subject)+'</h1><p>'+escapeHtml(c.excerpt||'').split(String.fromCharCode(10)).join('<br>')+'</p><p><a href="'+escapeHtml(article)+'">Read article</a></p><hr><p>You received this because you confirmed your subscription. <a href="'+escapeHtml(unsubscribe)+'">Unsubscribe</a>.</p></main>';
      const text=[subject,c.excerpt||'','Read: '+article,'Unsubscribe: '+unsubscribe].join(String.fromCharCode(10,10));
-     const result=await deadline(sendEmail({to:s.email,subject,html,text}),12000);
+     const result=await deadline(sendEmail({to:s.email,subject,html,text,idempotencyKey:'newsletter/'+String(d._id)}),12000);
      if(!result?.id||result.local)throw Error('Provider acceptance unconfirmed');
-     await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'sent',sentAt:new Date(),providerMessageId:result.id,provider:result.provider||'',lastError:''}});
-    }catch(e){await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'uncertain',lastError:'Provider acceptance unconfirmed. Do not automatically resend.'}}).catch(()=>{});console.warn('newsletter.delivery_unconfirmed',{campaign:String(c._id),delivery:String(d._id),kind:e.name});}
+     await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:{status:'sent',sentAt:new Date(),providerMessageId:result.id,provider:result.provider||'',lastError:'',retryable:false,errorCode:''}});
+    }catch(e){
+     const known=e instanceof EmailDeliveryError;
+     const rejected=known&&e.outcome==='rejected';
+     const code=known?e.code:'DELIVERY_ACCEPTANCE_UNCONFIRMED';
+     const details={status:rejected?'rejected':'uncertain',retryable:rejected&&e.retryable===true,errorCode:code,provider:known?e.provider:getEmailTransport().selected,lastError:rejected?'Provider rejected the request. Review the error code.':'Acceptance unconfirmed. Do not automatically resend.'};
+     if(known&&Number.isInteger(e.upstreamStatus))details.upstreamStatus=e.upstreamStatus;
+     await NewsletterDelivery.updateOne({_id:d._id,status:'sending'},{$set:details}).catch(()=>{});
+     console.warn('newsletter.delivery_failure',{campaign:String(c._id),delivery:String(d._id),code,outcome:details.status,provider:details.provider,upstreamStatus:details.upstreamStatus??null});
+    }
     await new Promise(resolve=>setTimeout(resolve,650));
    }
-   return summarize(c._id);
+   return await summarize(c._id);
+   }finally{await NewsletterCampaign.updateOne({_id:c._id,processingLeaseId:lease},{$unset:{processingLeaseId:1,processingLeaseUntil:1}});}
 }
 
 // Only explicitly scheduled campaigns run without an open admin page.

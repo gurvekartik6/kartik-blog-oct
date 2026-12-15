@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import {z} from 'zod';
 import {env} from '../config/env.js';
+import {getEmailTransport} from './email.js';
 import {Post,Series,ContactMessage,AiUsage,AppError} from '../models/index.js';
 const id=value=>typeof value==='string'&&/^[a-f0-9]{24}$/i.test(value);
 const seriesInput=z.object({slug:z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100),title:z.string().trim().min(1).max(180),publicDescription:z.string().trim().max(1000),order:z.number().int().min(1).max(1000)});
@@ -57,7 +58,7 @@ export function registerAdminWorkspace(app,requireAdmin,writeLimiter,audit){
    const started=Date.now();let database='unavailable';
    try{if(mongoose.connection.readyState===1){await mongoose.connection.db.command({ping:1},{timeoutMS:3000});database='connected'}}catch{}
    const [ai,errors]=await Promise.all([AiUsage.aggregate([{$match:{createdAt:{$gte:new Date(Date.now()-7*86400000)}}},{$group:{_id:{model:'$model',status:'$status'},requests:{$sum:1},inputTokens:{$sum:'$inputTokens'},outputTokens:{$sum:'$outputTokens'},meanMs:{$avg:'$elapsedMs'}}}]),AppError.find().sort({createdAt:-1}).limit(20).select('route status kind createdAt').lean()]);
-   res.json({api:'responding',database,databaseCheckMs:Date.now()-started,uptimeSeconds:Math.floor(process.uptime()),email:env.SMTP_HOST&&env.SMTP_USER&&env.SMTP_PASS?'SMTP configured':env.RESEND_API_KEY&&env.EMAIL_FROM?'Resend configured':'Not configured',aiConfigured:Boolean(env.GEMINI_API_KEY),model:env.GEMINI_MODEL,ai,errors});
+   res.json({api:'responding',database,databaseCheckMs:Date.now()-started,uptimeSeconds:Math.floor(process.uptime()),email:getEmailTransport().configured?getEmailTransport().selected.toUpperCase()+' configured':'Not configured',emailTransport:getEmailTransport(),aiConfigured:Boolean(env.GEMINI_API_KEY),model:env.GEMINI_MODEL,ai,errors});
   }catch(e){next(e)}
  });
 }

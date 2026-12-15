@@ -95,7 +95,9 @@ const campaignSchema = new Schema({
   sentCount: { type: Number, default: 0 },
   failedCount: { type: Number, default: 0 },
   startedAt: Date,
-  completedAt: Date
+  completedAt: Date,
+  processingLeaseUntil: Date,
+  processingLeaseId: String
 }, options);
 
 const contactSchema = new Schema({
@@ -144,11 +146,15 @@ const newsletterDeliverySchema = new Schema({
   campaign: { type: Schema.Types.ObjectId, ref: 'NewsletterCampaign', required: true, index: true },
   subscriber: { type: Schema.Types.ObjectId, ref: 'Subscriber', required: true, index: true },
   email: { type: String, required: true, lowercase: true },
-  status: { type: String, enum: ['queued', 'sending', 'sent', 'failed', 'suppressed', 'uncertain'], default: 'queued', index: true },
+  status: { type: String, enum: ['queued', 'sending', 'sent', 'failed', 'suppressed', 'uncertain', 'rejected'], default: 'queued', index: true },
   providerMessageId: String,
   provider: String,
   providerEvent: String,
   providerCheckedAt: Date,
+  errorCode: String,
+  upstreamStatus: Number,
+  retryable: {type:Boolean,default:false},
+  recoveryQueued: {type:Boolean,default:false},
   attempts: { type: Number, default: 0 },
   claimedAt: Date,
   lastError: { type: String, default: '' },
