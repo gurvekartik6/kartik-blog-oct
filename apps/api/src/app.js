@@ -90,6 +90,23 @@ const publicLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 100, standard
 const writeLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false });
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
 app.use('/api', publicLimiter);
+const publicCache=new Map();
+let cacheGeneration=0;
+app.use((req,res,next)=>{
+  if(req.path.startsWith('/api/admin/')&&['POST','PUT','PATCH','DELETE'].includes(req.method)){
+    res.once('finish',()=>{if(res.statusCode>=200&&res.statusCode<300){publicCache.clear();cacheGeneration++;}});
+  }
+  if(req.method!=='GET'||!/^\/api\/(?:site|categories|posts|pages\/[a-z0-9-]+)$/.test(req.path)||req.originalUrl.length>400)return next();
+  const key=req.originalUrl,entry=publicCache.get(key),generation=cacheGeneration;
+  res.set('Cache-Control','private, max-age=30');
+  if(entry&&entry.expires>Date.now())return res.json(entry.body);
+  const json=res.json.bind(res);
+  res.json=body=>{
+    if(res.statusCode===200&&generation===cacheGeneration){if(publicCache.size>=150)publicCache.delete(publicCache.keys().next().value);publicCache.set(key,{body,expires:Date.now()+30000});}
+    return json(body);
+  };
+  next();
+});
 
 async function audit(req, action, resourceType, resourceId, metadata = {}) {
   try { await AuditLog.create({ actor: req.session?.user?.id, action, resourceType, resourceId: String(resourceId || ''), metadata, ip: req.ip }); } catch (error) { console.error('Audit log error:', error.message); }
@@ -229,7 +246,7 @@ app.get('/api/posts', async (req, res, next) => {
     if (req.query.category) filter.category = String(req.query.category).slice(0, 80);
     if (req.query.q) filter.$text = { $search: String(req.query.q).slice(0, 100) };
     const [items, total] = await Promise.all([
-      Post.find(filter).sort({ publishedAt: -1 }).skip((page - 1) * limit).limit(limit).select('-content').lean(),
+      Post.find(filter).sort({ publishedAt: -1 }).skip((page - 1) * limit).limit(limit).select('-content -createdBy -__v').lean(),
       Post.countDocuments(filter)
     ]);
     res.json({ items, total, page, limit, hasMore: page * limit < total });
@@ -237,7 +254,7 @@ app.get('/api/posts', async (req, res, next) => {
 });
 app.get('/api/posts/:slug', async (req, res, next) => {
   try {
-    const post = await Post.findOne({ slug: req.params.slug, status: 'published', publishedAt: { $lte: new Date() } }).lean();
+    const post = await Post.findOne({ slug: req.params.slug, status: 'published', publishedAt: { $lte: new Date() } }).select('-createdBy -__v').lean();
     if (!post) return res.status(404).json({ error: 'Post not found.' });
     const comments = await Comment.find({ post: post._id, status: 'approved' }).select('name body createdAt').sort({ createdAt: 1 }).limit(100).lean();
     const liked = req.cookies?.blog_visitor
@@ -519,9 +536,18 @@ app.get('/api/admin/dashboard', requireAdmin, async (req, res, next) => {
 });
 app.get('/api/admin/posts', requireAdmin, async (req, res, next) => {
   try {
-    const filter = req.query.status ? { status: req.query.status } : {};
+    const filter = {};
+    if(['published','draft','archived'].includes(req.query.status))filter.status=req.query.status;
+    if(typeof req.query.q==='string'&&req.query.q.trim()){
+      const query=req.query.q.trim().slice(0,100).replace(/[.*+?^${}()|[\]\\]/g,'\\    const filter = req.query.status ? { status: req.query.status } : {};
     const items = await Post.find(filter).sort({ updatedAt: -1 }).limit(200).lean();
-    res.json({ items });
+    res.json({ items });');
+      filter.$or=['title','slug','category'].map(key=>({[key]:{$regex:query,$options:'i'}}));
+    }
+    const page=Math.min(1000,Math.max(1,Math.trunc(Number(req.query.page)||1)));
+    const limit=Math.min(50,Math.max(1,Math.trunc(Number(req.query.limit)||25)));
+    const [items,total]=await Promise.all([Post.find(filter).sort({updatedAt:-1}).skip((page-1)*limit).limit(limit).lean(),Post.countDocuments(filter)]);
+    res.json({items,total,page,limit,hasMore:page*limit<total});
   } catch (e) { next(e); }
 });
 app.post('/api/admin/posts', requireAdmin, writeLimiter, validate(postSchema), async (req, res, next) => {

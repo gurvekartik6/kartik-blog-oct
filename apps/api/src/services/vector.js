@@ -1,4 +1,6 @@
+import {createHash} from 'node:crypto';
 import {env} from '../config/env.js';
+const versionOf=post=>createHash('sha256').update(JSON.stringify([post.title,post.excerpt||'',post.content||''])).digest('hex');
 import {Post,PostEmbedding} from '../models/index.js';
 export const chunkText=(text,max=2500)=>{const clean=String(text||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();const parts=[];for(let start=0;start<clean.length&&parts.length<32;start+=max-200)parts.push(clean.slice(start,start+max));return parts;};
 export function cosine(a,b){if(!Array.isArray(a)||a.length!==b.length||!a.length)return -1;let dot=0,x=0,y=0;for(let i=0;i<a.length;i++){dot+=a[i]*b[i];x+=a[i]*a[i];y+=b[i]*b[i];}return x&&y?dot/Math.sqrt(x*y):-1;}
@@ -14,7 +16,7 @@ async function embed(texts,taskType){
 }
 export async function indexPublishedPost(post){
   if(!enabled()||post.status!=='published'||!post.publishedAt||new Date(post.publishedAt)>new Date())return 0;
-  const version=new Date(post.updatedAt).toISOString();const parts=chunkText(post.title+' '+(post.excerpt||'')+' '+(post.content||''));
+  const version=versionOf(post);const parts=chunkText(post.title+' '+(post.excerpt||'')+' '+(post.content||''));
   if(!parts.length)return 0;
   for(let i=0;i<parts.length;i+=8){const batch=parts.slice(i,i+8);const vectors=await embed(batch,'RETRIEVAL_DOCUMENT');await PostEmbedding.bulkWrite(batch.map((text,j)=>({updateOne:{filter:{post:post._id,version,model:model(),index:i+j},update:{$set:{text,vector:vectors[j]}},upsert:true}})));}
   return parts.length;
@@ -24,7 +26,7 @@ export async function searchPublishedChunks(prompt){
   const [query]=await embed([prompt],'RETRIEVAL_QUERY');
   const rows=await PostEmbedding.find({model:model()}).sort({updatedAt:-1}).limit(1200).select('post version vector text').lean();
   const ranked=rows.map(row=>({...row,score:cosine(query,row.vector)})).filter(row=>row.score>0.2).sort((a,b)=>b.score-a.score).slice(0,20);
-  const posts=await Post.find({_id:{$in:ranked.map(row=>row.post)},status:'published',publishedAt:{$lte:new Date()}}).select('title slug updatedAt').lean();
+  const posts=await Post.find({_id:{$in:ranked.map(row=>row.post)},status:'published',publishedAt:{$lte:new Date()}}).select('title slug excerpt content').lean();
   const byId=new Map(posts.map(post=>[String(post._id),post]));
-  return ranked.filter(row=>{const post=byId.get(String(row.post));return post&&new Date(post.updatedAt).toISOString()===row.version;}).slice(0,5).map(row=>{const post=byId.get(String(row.post));return {title:post.title,slug:post.slug,text:row.text};});
+  return ranked.filter(row=>{const post=byId.get(String(row.post));return post&&versionOf(post)===row.version;}).slice(0,5).map(row=>{const post=byId.get(String(row.post));return {title:post.title,slug:post.slug,text:row.text};});
 }

@@ -91,9 +91,13 @@ function Posts({ notify, editPost }) {
   const [filter,setFilter] = useState('all');
   const [query,setQuery] = useState('');
   const [loading,setLoading] = useState(true);
-  const load = useCallback(async()=>{setLoading(true);try{const r=await apiRequest(`/api/admin/posts${filter==='all'?'':`?status=${filter}`}`);setItems(r.items||[]);}catch(e){notify(e.message,'error')}finally{setLoading(false)}},[filter]);
-  useEffect(()=>{load()},[load]);
-  const filtered = items.filter(p=>`${p.title} ${p.slug} ${p.category}`.toLowerCase().includes(query.toLowerCase()));
+  const [page,setPage]=useState(1);
+  const [hasMore,setHasMore]=useState(false);
+  const [total,setTotal]=useState(0);
+  const [loadError,setLoadError]=useState('');
+  const load = useCallback(async(signal)=>{setLoading(true);setLoadError('');try{const params=new URLSearchParams({page:String(page),limit:'25',q:query});if(filter!=='all')params.set('status',filter);const r=await apiRequest('/api/admin/posts?'+params,{signal});if(signal?.aborted)return;setItems(r.items||[]);setHasMore(Boolean(r.hasMore));setTotal(r.total||0);}catch(e){if(!signal?.aborted)setLoadError(e.message)}finally{if(!signal?.aborted)setLoading(false)}},[filter,page,query]);
+  useEffect(()=>{const controller=new AbortController();const timer=setTimeout(()=>load(controller.signal),200);return()=>{clearTimeout(timer);controller.abort();}},[load]);
+  const filtered=items;
   async function remove(post) {
     if (!window.confirm(`Delete "${post.title}"? This also deletes its comments and likes.`)) return;
     try { await apiRequest(`/api/admin/posts/${post._id}`,{method:'DELETE'}); notify('Post deleted.'); load(); }
@@ -101,9 +105,10 @@ function Posts({ notify, editPost }) {
   }
   return <div className="admin-content">
     <div className="admin-page-title"><div><span className="eyebrow">CONTENT STUDIO</span><h1>Your writing</h1><p>Create, edit, preview, publish, and manage articles.</p></div><button className="button button-dark" onClick={()=>editPost(null)}><Plus size={16}/> New post</button></div>
-    <div className="admin-toolbar"><div className="admin-tabs">{['all','published','draft','archived'].map(s=><button key={s} className={filter===s?'active':''} onClick={()=>setFilter(s)}>{s==='all'?'All posts':s[0].toUpperCase()+s.slice(1)}</button>)}</div><label className="admin-search"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search posts"/></label></div>
-    {loading?<div className="admin-loading">Loading posts…</div>:filtered.length===0?<Empty title="No posts found" detail="Create a post or try another filter."/>:
+    <div className="admin-toolbar"><div className="admin-tabs">{['all','published','draft','archived'].map(s=><button key={s} className={filter===s?'active':''} onClick={()=>{setFilter(s);setPage(1)}}>{s==='all'?'All posts':s[0].toUpperCase()+s.slice(1)}</button>)}</div><label className="admin-search"><Search size={16}/><input value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} aria-label="Search posts" placeholder="Search posts"/></label></div>
+    {loadError?<p role="alert">{loadError} <button onClick={()=>load()}>Retry</button></p>:loading?<div className="admin-loading">Loading posts…</div>:filtered.length===0?<Empty title="No posts found" detail="Create a post or try another filter."/>:
     <div className="admin-table-wrap"><table className="admin-table"><thead><tr><th>Article</th><th>Status</th><th>Updated</th><th>Likes</th><th>Actions</th></tr></thead><tbody>{filtered.map(p=><tr key={p._id}><td><div className="table-article">{p.coverImage?<img src={p.coverImage} alt=""/>:<div className="table-placeholder"><FileText size={17}/></div>}<div><b>{p.title}</b><small>/{p.slug}</small></div></div></td><td><span className={`status-pill ${p.status}`}>{p.status}</span></td><td>{new Date(p.updatedAt).toLocaleDateString()}</td><td>{p.likeCount||0}</td><td><div className="table-actions"><button title="Edit" onClick={()=>editPost(p)}><Pencil size={15}/></button><a title="View" href={`/blog/${p.slug}`} target="_blank" rel="noreferrer"><Eye size={15}/></a><button title="Delete" onClick={()=>remove(p)}><Trash2 size={15}/></button></div></td></tr>)}</tbody></table></div>}
+    <div className="pagination"><button className="button button-quiet" disabled={loading||page===1} onClick={()=>setPage(p=>p-1)}>Previous</button><span>Page {page} · {total} posts</span><button className="button button-quiet" disabled={loading||!hasMore} onClick={()=>setPage(p=>p+1)}>Next</button></div>
   </div>;
 }
 

@@ -13,3 +13,5 @@
 - AI vector retrieval: set AI_VECTOR_ENABLED=true and a supported GEMINI_EMBEDDING_MODEL, then run npm run reindex-ai -w apps/api in a secured backend environment. The optional exact cosine search scans up to 1200 stored chunks; published source versions are checked before use. Monitor provider quotas and reindex after model changes. Text search remains the fallback. Streaming supports older JSON-only API deployments.
 - Media: configure Cloudinary server-side credentials. Set REQUIRE_PERSISTENT_MEDIA=true only after verifying a new upload. Existing local images are not migrated or deleted automatically. Back up and migrate them separately.
 - Same-origin proxy: set VITE_API_PROXY=true on Vercel only after verifying the backend rewrite and login/logout. The frontend retains its direct API fallback by default.
+
+- Production smoke workflow performs only read-only HTTP requests. A run immediately after a push may observe the previous deployment; rerun after both hosts finish deploying. The existing security audit remains a hard CI gate.

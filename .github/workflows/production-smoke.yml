@@ -1,0 +1,42 @@
+name: Production read-only smoke checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: API health
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 40 https://kartik-blog-oct.onrender.com/api/health | jq -e '.status == "ok" and .database == "connected"'
+      - name: Public homepage and robots
+        if: always()
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 30 https://www.kartik-gurve.blog/ -o homepage.html
+          curl --fail --silent --show-error --max-time 30 https://www.kartik-gurve.blog/robots.txt | grep -F 'Sitemap: https://www.kartik-gurve.blog/sitemap.xml'
+      - name: XML feeds
+        if: always()
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --max-time 40 https://www.kartik-gurve.blog/sitemap.xml -o sitemap.xml
+          grep -F '<urlset' sitemap.xml
+          curl --fail --silent --show-error --max-time 40 https://www.kartik-gurve.blog/rss.xml -o rss.xml
+          grep -F '<rss' rss.xml
+      - name: Article HTML and HTTP 404
+        if: always()
+        run: |
+          set -euo pipefail
+          slug=$(curl --fail --silent --show-error --max-time 40 'https://kartik-blog-oct.onrender.com/api/posts?limit=1' | jq -r '.items[0].slug // empty')
+          if [[ -n "$slug" && "$slug" =~ ^[a-z0-9-]+$ ]]; then
+            curl --fail --silent --show-error --max-time 40 "https://www.kartik-gurve.blog/blog/$slug" -o article.html
+            grep -q 'BlogPosting' article.html
+          else
+            echo "No published article available for SSR check"
+          fi
+          status=$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code}' https://www.kartik-gurve.blog/blog/production-smoke-missing-article-7e90f2)
+          test "$status" = 404

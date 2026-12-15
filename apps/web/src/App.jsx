@@ -48,7 +48,7 @@ function usePageMeta (title, description, canonicalPath, canonicalUrl, article) 
         document.head.appendChild(canonical)
       }
       canonical.href =
-        typeof canonicalUrl === 'string' && /^https?:\/\//i.test(canonicalUrl)
+        typeof canonicalUrl === 'string' && /^https:\/\//i.test(canonicalUrl)
           ? canonicalUrl
           : `${SITE_ORIGIN}${canonicalPath}`
     }
@@ -69,13 +69,13 @@ function usePageMeta (title, description, canonicalPath, canonicalUrl, article) 
       let tag = document.head.querySelector('meta[' + attr + '="' + key + '"]')
       if (!value) { tag?.remove(); continue }
       if (!tag) { tag = document.createElement('meta'); tag.setAttribute(attr, key); document.head.append(tag) }
-      tag.content = key.endsWith(':image') ? new URL(value, SITE_ORIGIN).href : value
+      if (key.endsWith(':image')) { try { const imageUrl = new URL(value, SITE_ORIGIN); if(imageUrl.protocol !== 'https:') { tag.remove(); continue } tag.content = imageUrl.href } catch { tag.remove() } } else tag.content = value
     }
     document.getElementById('server-structured-data')?.remove()
     const script = document.createElement('script')
     script.type = 'application/ld+json'
     script.textContent = JSON.stringify(article ? [
-      {'@context':'https://schema.org','@type':'BlogPosting',headline:article.title,description:article.excerpt,datePublished:article.publishedAt,dateModified:article.updatedAt || article.publishedAt,author:{'@type':'Person',name:'Kartik Gurve',url:SITE_ORIGIN+'/about'},mainEntityOfPage:url,...(article.coverImage ? {image:new URL(article.coverImage,SITE_ORIGIN).href} : {})},
+      {'@context':'https://schema.org','@type':'BlogPosting',headline:article.title,description:article.excerpt,datePublished:article.publishedAt,dateModified:article.updatedAt || article.publishedAt,author:{'@type':'Person',name:'Kartik Gurve',url:SITE_ORIGIN+'/about'},mainEntityOfPage:url,...(typeof article.coverImage === 'string' && /^https:\/\//i.test(article.coverImage) ? {image:article.coverImage} : {})},
       {'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{ '@type':'ListItem',position:1,name:'Home',item:SITE_ORIGIN+'/'},{ '@type':'ListItem',position:2,name:'Writing',item:SITE_ORIGIN+'/blog'},{ '@type':'ListItem',position:3,name:article.title,item:url}]}
     ] : {'@context':'https://schema.org','@type':'WebSite',name:'Kartik Gurve - Developer Blog',url:SITE_ORIGIN})
     document.head.append(script)
