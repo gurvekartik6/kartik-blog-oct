@@ -1,0 +1,76 @@
+/* Personal pages — editorial, responsive and theme-aware. */
+.publication .journal-page{width:min(1120px,calc(100% - var(--gutter)*2));padding-block:26px clamp(48px,6vw,86px)}
+.journal-breadcrumb{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);margin-bottom:26px}
+.journal-breadcrumb a{display:flex;align-items:center;gap:6px;font-weight:600}
+.journal-breadcrumb a:hover,.journal-inline-link:hover{color:var(--accent-strong);text-decoration:underline;text-underline-offset:4px}
+.journal-breadcrumb [aria-current=page]{color:var(--text);font-weight:650}
+.journal-overline{display:flex;align-items:center;gap:8px;font:500 11px/1.6 var(--mono);letter-spacing:.075em;color:var(--accent-strong)}
+.journal-dot{flex:0 0 7px;width:7px;height:7px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px var(--soft)}
+.journal-about-hero,.journal-journey-hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);align-items:center;gap:clamp(28px,5vw,72px);padding-block:18px 42px}
+.journal-page h1{font-size:clamp(39px,5.6vw,68px);line-height:1.08;letter-spacing:-.055em;margin:18px 0 20px;overflow-wrap:anywhere}
+.journal-about-hero p,.journal-journey-hero>div:first-child p{font-size:clamp(15px,1.5vw,17px);line-height:1.8;color:var(--muted);max-width:660px;margin:0}
+.journal-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:25px}
+.journal-identity-panel{position:relative;overflow:hidden;background:#173e32;color:#f3f6ef;border:1px solid #315a48;border-radius:20px;padding:clamp(20px,3vw,34px);box-shadow:0 18px 40px rgba(17,57,40,.12)}
+.journal-panel-top,.journal-panel-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px;color:#b8d5c2;font:500 10px/1.5 var(--mono);letter-spacing:.06em}
+.journal-identity-mark{height:125px;display:flex;align-items:center;position:relative;overflow:hidden;margin:12px 0}
+.journal-identity-mark>span{font:800 92px/1 var(--serif);letter-spacing:-.12em;position:relative;z-index:1}
+.journal-identity-mark>span>span{color:#e7b86b}
+.journal-mark-grid{position:absolute;inset:0 0 0 38%;background-image:linear-gradient(#b8d5c225 1px,transparent 1px),linear-gradient(90deg,#b8d5c225 1px,transparent 1px);background-size:20px 20px;mask-image:linear-gradient(90deg,transparent,#000)}
+.journal-identity-panel h2{font-size:clamp(24px,3vw,34px);line-height:1.2;margin:0 0 12px}
+.journal-identity-panel p{color:#c3d8ca;font-size:14px;line-height:1.7;margin:0 0 22px}
+.journal-panel-bottom{padding-top:15px;border-top:1px solid #426452}
+.journal-about-story{display:grid;grid-template-columns:minmax(0,.35fr) minmax(0,1fr);gap:30px;border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding-block:clamp(27px,4vw,46px)}
+.journal-section-label{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.journal-section-number{font:700 36px/1 var(--serif);color:var(--accent-strong)}
+.journal-story-copy{max-width:760px;min-width:0}
+.journal-story-copy h2,.journal-section-heading h2,.journal-closing h2{font-size:clamp(25px,3.3vw,37px);line-height:1.2;letter-spacing:-.04em;margin:0 0 15px;overflow-wrap:anywhere}
+.journal-story-copy p{font-size:16px;line-height:1.85;color:var(--muted);margin:0 0 18px;white-space:pre-line}
+.journal-inline-link{display:inline-flex;align-items:center;gap:8px;color:var(--accent-strong);font-weight:650;font-size:13px;padding-block:5px;max-width:100%}
+.journal-interests,.journal-timeline-section{padding-block:clamp(34px,5vw,60px)}
+.journal-section-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:24px}
+.journal-section-heading h2{margin:8px 0 0}
+.journal-section-heading>p{max-width:325px;color:var(--muted);font-size:14px;line-height:1.6;margin:0}
+.journal-interests-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}
+.journal-interest-card{min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:18px;transition:transform .18s,border-color .18s}
+.journal-interest-card:hover{transform:translateY(-2px);border-color:var(--accent)}
+.journal-interest-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:11px;background:var(--soft);color:var(--accent-strong)}
+.journal-interest-card h3{font-size:17px;margin:16px 0 8px}
+.journal-interest-card p{font-size:13px;line-height:1.65;color:var(--muted);margin:0 0 18px;flex:1}
+.journal-interest-link{display:flex;align-items:center;justify-content:space-between;gap:6px;color:var(--accent-strong);font-size:12px;font-weight:650;border-top:1px solid var(--line);padding-top:12px}
+.journal-closing{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:24px;padding:clamp(20px,3.5vw,35px);border:1px solid var(--line);background:var(--surface-raised);border-radius:18px}
+.journal-closing h2{font-size:clamp(24px,3vw,32px);margin:9px 0}
+.journal-closing p{font-size:14px;line-height:1.7;color:var(--muted);margin:0;max-width:660px}
+.journal-closing-actions{display:flex;flex-wrap:wrap;gap:8px}
+.journal-journey-hero{padding-bottom:34px;border-bottom:1px solid var(--line)}
+.journal-journey-hero .journal-inline-link{margin-top:20px}
+.journal-journey-index{background:var(--surface);border:1px solid var(--line);border-radius:17px;padding:20px 22px}
+.journal-journey-index>.journal-overline{margin-bottom:13px}
+.journal-journey-index>a{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);min-width:0}
+.journal-journey-index>a:last-child{border-bottom:0;padding-bottom:0}
+.journal-journey-index>a strong{flex:1;font-size:14px}
+.journal-journey-index>a>svg{color:var(--accent-strong);flex-shrink:0}
+.journal-journey-index>a:hover strong{color:var(--accent-strong)}
+.journal-timeline-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:28px}
+.journal-timeline-filters button{border:1px solid var(--line);background:var(--surface);color:var(--muted);font-size:12px;font-weight:600;padding:9px 14px;min-height:40px;border-radius:100px}
+.journal-timeline-filters button.active{background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+.journal-timeline-filters button:not(.active):hover{border-color:var(--accent);color:var(--accent-strong)}
+.journal-timeline{--date-width:180px;--node-width:42px;display:flex;flex-direction:column;gap:18px;position:relative;padding:0;margin:0;list-style:none}
+.journal-timeline::before{content:'';position:absolute;top:20px;bottom:20px;left:calc(var(--date-width) + 21px);width:1px;background:var(--line)}
+.journal-milestone{position:relative;display:grid;grid-template-columns:var(--date-width) var(--node-width) minmax(0,1fr);gap:0;align-items:start;min-width:0}
+.journal-milestone-date{display:flex;flex-direction:column;gap:5px;text-align:right;padding:14px 15px 0 0;color:var(--muted);font:500 12px/1.6 var(--mono);overflow-wrap:anywhere}
+.journal-milestone-number{color:var(--accent-strong);font-size:11px;letter-spacing:.07em}
+.journal-timeline-node{position:relative;z-index:1;width:38px;height:38px;margin:9px auto 0;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:var(--bg);color:var(--accent-strong)}
+.journal-milestone-card{min-width:0;margin-left:17px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:20px 23px}
+.journal-milestone-card h3{font-size:clamp(18px,2.1vw,23px);line-height:1.35;margin:10px 0 8px;overflow-wrap:anywhere}
+.journal-milestone-card p{font-size:14px;color:var(--muted);line-height:1.75;white-space:pre-line;margin:0}
+.journal-category{display:inline-flex;align-items:center;font:600 10px/1.4 var(--mono);text-transform:uppercase;letter-spacing:.035em;background:var(--soft);color:var(--accent-strong);padding:5px 8px;border-radius:6px}
+.journal-category.category-internship{background:#e1eef4;color:#32647b}
+.journal-category.category-leadership{background:#faeccd;color:#875d14}
+.journal-category.category-teaching{background:#eae4f6;color:#68529a}
+:root[data-theme=dark] .journal-category.category-internship{background:#263e4a;color:#a8d8ed}
+:root[data-theme=dark] .journal-category.category-leadership{background:#493c24;color:#f4d18f}
+:root[data-theme=dark] .journal-category.category-teaching{background:#3b324d;color:#d6c5fa}
+@media(max-width:900px){.journal-about-hero,.journal-journey-hero{grid-template-columns:minmax(0,1fr) minmax(0,.8fr);gap:24px}.journal-interests-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.journal-closing{grid-template-columns:minmax(0,1fr)}.journal-timeline{--date-width:145px}}
+@media(max-width:700px){.publication .journal-page{padding-top:20px}.journal-about-hero,.journal-journey-hero{grid-template-columns:minmax(0,1fr);gap:24px;padding-top:10px;padding-bottom:28px}.journal-page h1{font-size:clamp(36px,8vw,48px)}.journal-identity-panel{max-width:100%}.journal-identity-mark{height:94px}.journal-identity-mark>span{font-size:75px}.journal-about-story{grid-template-columns:minmax(0,1fr);gap:14px}.journal-section-label{flex-direction:row;align-items:center;gap:12px}.journal-section-number{font-size:25px}.journal-section-heading{flex-direction:column;align-items:start;gap:8px}.journal-section-heading>p{max-width:100%}.journal-timeline{--node-width:34px;gap:15px}.journal-timeline::before{left:16px}.journal-milestone{grid-template-columns:34px minmax(0,1fr);gap:5px 11px}.journal-timeline-node{width:32px;height:32px;grid-column:1;grid-row:1/3;margin-top:1px}.journal-timeline-node svg{width:17px}.journal-milestone-date{grid-column:2;grid-row:1;flex-direction:row;flex-wrap:wrap;text-align:left;padding:0 0 2px;gap:8px;font-size:11px}.journal-milestone-card{grid-column:2;grid-row:2;margin:0;padding:16px}.journal-milestone-card h3{font-size:19px}.journal-milestone-card p{font-size:14px}.journal-journey-index{padding:16px}.journal-closing-actions{justify-content:flex-start}}
+@media(max-width:420px){.journal-interests-grid{grid-template-columns:minmax(0,1fr)}.journal-interest-card{padding:16px}.journal-actions>.button,.journal-closing-actions>.button{flex:1 1 140px}.journal-page h1{font-size:35px}.journal-overline{font-size:10px;letter-spacing:.04em}.journal-timeline-filters button{padding:8px 11px;font-size:11px}.journal-milestone-card{padding:13px}.journal-milestone-card h3{font-size:17px}}
+@media(prefers-reduced-motion:reduce){.journal-interest-card:hover{transform:none}}

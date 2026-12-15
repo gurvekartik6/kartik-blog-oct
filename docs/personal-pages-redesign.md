@@ -1,0 +1,3 @@
+# About and Journey redesign
+
+These pages now share dedicated journal page components and a cancellation-aware CMS hook. About uses an editorial introduction, an abstract monogram panel instead of the stock photo, a perspective section, technical-interest cards, and contact links. Journey uses existing CMS entries in their original order, extracts date prefixes where present, and offers category filtering. Categories are derived from existing titles; dates, milestones, biography, and stored images are unchanged. The stock images are no longer displayed on these two routes. The homepage, articles, series, backend and admin are unchanged. Check at widths 320, 390, 768, 1024 and 1440, both themes, and test filter and CTA navigation after deployment.
