@@ -42,7 +42,7 @@ export async function streamAssistant(payload,onDelta,signal) {
     const response=await fetch(API_BASE+'/api/assistant',{method:'POST',credentials:'include',headers:{'Content-Type':'application/json',Accept:'application/x-ndjson'},body:JSON.stringify(payload),signal:controller.signal});
     if(!response.ok||!response.headers.get('content-type')?.includes('application/x-ndjson')){
       const data=await response.json().catch(()=>null);
-      if(!response.ok){const error=new Error(data?.error||'AI request failed');error.promptsUsed=data?.promptsUsed;throw error;}
+      if(!response.ok){const error=new Error(data?.error||'AI request failed');error.status=response.status;error.code=data?.code;error.promptsUsed=data?.promptsUsed;throw error;}
       if(!data?.answer)throw new Error('Invalid AI response');onDelta(data.answer);return data;
     }
     const reader=response.body.getReader();const decoder=new TextDecoder();let buffer='',result;
