@@ -1,0 +1,64 @@
+name: Dependency remediation candidate
+on:
+  push:
+    branches: [security/dependency-remediation]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve-and-test:
+    if: github.ref == 'refs/heads/security/dependency-remediation'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve security updates in isolated branch
+        run: |
+          npm audit fix --force --package-lock-only --ignore-scripts || echo 'Some advisories may require manual remediation'
+          git diff --stat
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Package candidate dependency files
+        run: |
+          mkdir -p /tmp/dependency-candidate
+          cp --parents package.json package-lock.json apps/api/package.json apps/web/package.json apps/worker/package.json /tmp/dependency-candidate/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-manifests
+          path: /tmp/dependency-candidate
+          retention-days: 2
+      - run: npm audit --omit=dev --audit-level=high
+  publish-tested-candidate:
+    needs: resolve-and-test
+    if: github.ref == 'refs/heads/security/dependency-remediation'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: security/dependency-remediation
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-manifests
+          path: /tmp/dependency-candidate
+      - name: Commit only tested manifests to security branch
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for file in package.json package-lock.json apps/api/package.json apps/web/package.json apps/worker/package.json; do
+            test -f "/tmp/dependency-candidate/$file"
+            cp "/tmp/dependency-candidate/$file" "$file"
+            git add "$file"
+          done
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Apply tested dependency security upgrades'
+          git push origin HEAD:refs/heads/security/dependency-remediation
